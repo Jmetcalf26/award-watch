@@ -1,9 +1,15 @@
+import { fileURLToPath } from "node:url";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // seats-mcp is a symlinked file: dependency. Keeping it external means it is
-  // required at runtime rather than bundled, so SEATS_API_KEY is read from the
-  // live process env instead of being inlined at build time.
+  turbopack: {
+    // seats-mcp is a file: dependency symlinked to ../seats.aero-mcp-server,
+    // which sits outside this project. Turbopack refuses to resolve outside
+    // its root, so the root has to be the parent of both directories.
+    root: fileURLToPath(new URL("..", import.meta.url)),
+  },
+  // Keep the package required at runtime rather than bundled, so
+  // SEATS_API_KEY is read from the live process env, not inlined at build.
   serverExternalPackages: ["seats-mcp"],
 };
 
