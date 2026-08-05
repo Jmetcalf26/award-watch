@@ -9,6 +9,10 @@
     "esModuleInterop": true,
     "module": "esnext",
     "moduleResolution": "bundler",
+    // lib/, scripts/ and poller/ are executed directly by `node file.ts`, whose
+    // type stripping does not rewrite specifiers. Explicit .ts extensions
+    // satisfy both Node and the bundler; noEmit makes this legal.
+    "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
     "jsx": "react-jsx",

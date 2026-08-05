@@ -2,20 +2,30 @@
   "name": "award-watch",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
+  "//env": "Next reads secrets from .env.local, a symlink to ~/.config/award-watch/env. It cannot use --env-file: the Turbopack build forwards exec argv into NODE_OPTIONS, which rejects that flag. Plain node scripts below use --env-file directly.",
+  "//scripts": "dep:build rebuilds the linked seats-mcp package, which npm does not do automatically for file: deps.",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dep:build": "npm --prefix ../seats.aero-mcp-server run build",
+    "dev": "npm run dep:build && next dev",
+    "build": "npm run dep:build && next build",
     "start": "next start",
-    "lint": "eslint"
+    "poll": "node --env-file=$HOME/.config/award-watch/env poller/run.ts",
+    "migrate": "node --env-file=$HOME/.config/award-watch/env scripts/migrate.ts",
+    "lint": "eslint",
+    "smoke": "node --env-file=$HOME/.config/award-watch/env scripts/smoke-search.ts"
   },
   "dependencies": {
     "next": "16.3.0",
+    "nodemailer": "^9.0.4",
     "react": "19.2.8",
-    "react-dom": "19.2.8"
+    "react-dom": "19.2.8",
+    "seats-mcp": "file:../seats.aero-mcp-server",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
-    "@types/node": "^20",
+    "@types/node": "^26.1.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
