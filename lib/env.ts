@@ -15,7 +15,8 @@ const schema = z.object({
     .string()
     .min(1, "SEATS_API_KEY is missing. Is --env-file pointing at ~/.config/award-watch/env?"),
   AWARD_WATCH_DB: z.string().min(1).default("./data/award-watch.db"),
-  POLL_DAILY_BUDGET: z.coerce.number().int().positive().default(400),
+  /** Scheduled API calls allowed per day. 0 pauses all scheduled polling. */
+  POLL_DAILY_BUDGET: z.coerce.number().int().nonnegative().default(400),
 
   // Mail is validated loosely on purpose: the app must still boot before SMTP
   // is configured. isMailConfigured() gates actual sending.

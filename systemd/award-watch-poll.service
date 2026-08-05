@@ -1,0 +1,16 @@
+[Unit]
+Description=Award Watch poller
+Documentation=https://github.com/Jmetcalf26/award-watch
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/dev/flights/award-watch
+EnvironmentFile=%h/.config/award-watch/env
+# Absolute path required: systemd user services do not source .bashrc, so a
+# bare "node" from nvm will not resolve.
+ExecStart=/home/dev/.nvm/versions/node/v25.8.2/bin/node poller/run.ts
+StandardOutput=journal
+StandardError=journal
+TimeoutStartSec=600

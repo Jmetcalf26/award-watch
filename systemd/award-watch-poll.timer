@@ -1,0 +1,13 @@
+[Unit]
+Description=Wake the Award Watch poller every 30 minutes
+
+[Timer]
+# The timer only wakes the process; the database decides which watches are
+# actually due, so per-watch intervals need no timer of their own.
+OnBootSec=5min
+OnCalendar=*:0/30
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target
