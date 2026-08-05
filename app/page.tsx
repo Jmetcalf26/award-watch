@@ -1,8 +1,9 @@
 import Link from "next/link";
 
 import { env } from "@/lib/env";
-import { apiCallsToday, watchSummaries } from "@/lib/queries";
+import { apiCallsToday, sparklineSeries, watchSummaries } from "@/lib/queries";
 import { dailyCallCost } from "@/lib/watch";
+import { Sparkline } from "./watches/[id]/HistoryChart";
 
 export const dynamic = "force-dynamic";
 
@@ -127,6 +128,14 @@ export default function DashboardPage() {
                 <p className="text-xs text-neutral-500">
                   {watch.offer_count} option{watch.offer_count === 1 ? "" : "s"}
                 </p>
+                <div className="ml-auto">
+                  <Sparkline
+                    points={sparklineSeries(watch.id).map((point) => ({
+                      observedAt: point.observed_at,
+                      miles: point.miles as number,
+                    }))}
+                  />
+                </div>
               </div>
 
               <p className="mt-2 text-xs text-neutral-500">

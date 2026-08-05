@@ -86,6 +86,22 @@ is the only supported conversion into the major units `valueAwards()` expects.
 (American, for example), not that there are no seats. Rendered as `?` and exempt
 from `minSeats` filtering.
 
+## Charts
+
+The history chart uses **step interpolation**, not linear. An award price holds
+until it changes, so a sloped segment would draw prices that never existed —
+and since history is stored as a change log, step-after is the exact
+reconstruction of the series.
+
+One series means no legend; the heading names it. The line colour is
+categorical slot 1 from the data-viz palette, validated against this app's
+actual card surfaces (`#ffffff` light, `#171717` dark) — both modes pass the
+lightness band, chroma floor and 3:1 contrast checks. The detail chart carries
+a crosshair and readout; the dashboard glyph is `aria-hidden` and decorative,
+because every value it shows is already stated as text beside it.
+
+Snapshots older than 18 months are pruned on each poll.
+
 ## API quota
 
 Roughly 1,000 calls/day. Each page of a search is one call. Defaults of a

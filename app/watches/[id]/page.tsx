@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { parseOfferKey } from "@/lib/offerKey";
 import { currentOffers, getWatch, priceHistory } from "@/lib/queries";
 import { dailyCallCost } from "@/lib/watch";
+import { HistoryChart } from "./HistoryChart";
 import { WatchControls } from "./WatchControls";
 
 export const dynamic = "force-dynamic";
@@ -122,12 +123,20 @@ export default async function WatchPage(props: PageProps<"/watches/[id]">) {
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold">Price history</h2>
-        <p className="rounded-lg border border-dashed border-neutral-300 p-6 text-center text-sm text-neutral-500 dark:border-neutral-700">
-          {history.length === 0
-            ? "No history yet. Each check records only what changed, so the series builds as prices move."
-            : `${history.length} observation${history.length === 1 ? "" : "s"} recorded. The chart lands in the next phase.`}
-        </p>
+        <h2 className="mb-2 text-sm font-semibold">
+          Cheapest price over time
+          {history.length > 0 ? (
+            <span className="ml-2 font-normal text-neutral-500">
+              {history.length} observation{history.length === 1 ? "" : "s"}
+            </span>
+          ) : null}
+        </h2>
+        <HistoryChart
+          points={history.map((point) => ({
+            observedAt: point.observed_at,
+            miles: point.miles as number,
+          }))}
+        />
       </section>
     </div>
   );

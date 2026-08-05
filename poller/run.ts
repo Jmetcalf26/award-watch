@@ -15,6 +15,7 @@ import {
   apiCallsToday,
   dueWatches,
   finishPoll,
+  pruneSnapshots,
   startPoll,
 } from "../lib/queries.ts";
 import { dailyCallCost } from "../lib/watch.ts";
@@ -95,6 +96,11 @@ async function main(): Promise<number> {
   const pruned = pruneApiCache();
   if (pruned > 0) {
     log(`pruned ${pruned} expired cache entries`);
+  }
+
+  const aged = pruneSnapshots();
+  if (aged > 0) {
+    log(`pruned ${aged} snapshot rows older than 18 months`);
   }
 
   const committed = due.reduce(

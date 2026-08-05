@@ -303,3 +303,29 @@ export function watchSummaries(): WatchSummary[] {
     )
     .all() as unknown as WatchSummary[];
 }
+
+/**
+ * Snapshots older than 18 months. The change-log write policy keeps this table
+ * small, but a long-lived watch still accumulates, and history that old no
+ * longer informs a booking decision.
+ */
+export function pruneSnapshots(months = 18): number {
+  const cutoff = new Date();
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
+  const result = db()
+    .prepare("DELETE FROM snapshots WHERE observed_at < ?")
+    .run(cutoff.toISOString());
+  return Number(result.changes);
+}
+
+/** Compact series per watch for the dashboard glyphs. */
+export function sparklineSeries(watchId: number, limit = 40): SnapshotPoint[] {
+  return db()
+    .prepare(
+      `SELECT observed_at, MIN(miles) AS miles FROM snapshots
+       WHERE watch_id = ? AND miles IS NOT NULL
+       GROUP BY observed_at ORDER BY observed_at DESC LIMIT ?`
+    )
+    .all(watchId, limit)
+    .reverse() as unknown as SnapshotPoint[];
+}
