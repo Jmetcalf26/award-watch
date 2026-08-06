@@ -24,15 +24,20 @@ import {
   cabinLetterFor,
   compareProgramOffers,
   filterItineraries,
-  formatDuration,
   valueAwards,
   type CabinLetter,
-  type CollectedTrip,
 } from "seats-mcp/core";
 
 import { collectAvailabilityCached, collectTripsCached } from "../apiCache.ts";
 import { listWatches } from "../queries.ts";
 import { interactiveCallsToday } from "../usage.ts";
+import {
+  calendarLines,
+  formatMiles,
+  money,
+  TRIP_COLUMNS,
+  tripLine,
+} from "./render.ts";
 
 /**
  * Two limits on upstream Seats.aero calls, doing two different jobs.
@@ -128,40 +133,17 @@ export interface AgentContext {
 const airports = z
   .string()
   .regex(/^[A-Za-z]{3}(,[A-Za-z]{3})*$/, "Three-letter airport codes, comma-delimited");
+/**
+ * Exactly one airport. Used where pooling several would produce a result the
+ * reader cannot attribute — a price calendar across destinations reports
+ * "cheapest across whichever city won" and names none of them.
+ */
+const airport = z
+  .string()
+  .regex(/^[A-Za-z]{3}$/, "One three-letter airport code");
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD");
 const localTime = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM 24-hour");
 const cabinEnum = z.enum(["economy", "premium", "business", "first"]);
-
-function money(minor?: number, currency?: string): string {
-  if (minor === undefined) return "-";
-  return `${currency ?? ""} ${(minor / 100).toFixed(2)}`.trim();
-}
-
-function tripLine(trip: CollectedTrip, index: number): string {
-  const arrive = trip.arriveTime
-    ? trip.arriveDayOffset > 0
-      ? `+${trip.arriveDayOffset} ${trip.arriveTime}`
-      : trip.arriveTime
-    : "-";
-  const stops =
-    trip.stops === 0
-      ? "nonstop"
-      : `${trip.stops} via ${trip.connections.join(",") || "?"}`;
-  const seats = trip.seats > 0 ? `${trip.seats} seats` : "seats not published";
-
-  return [
-    `${index + 1}.`,
-    trip.date,
-    `${trip.departTime ?? "-"}->${arrive}`,
-    formatDuration(trip.durationMinutes),
-    stops,
-    trip.flightNumbers.join(">") || "-",
-    `${trip.miles.toLocaleString("en-US")} mi`,
-    `+${money(trip.taxes, trip.taxesCurrency)}`,
-    seats,
-    trip.source,
-  ].join("  ");
-}
 
 export function buildTools(ctx: AgentContext) {
   const searchItineraries = betaZodTool({
@@ -218,7 +200,7 @@ export function buildTools(ctx: AgentContext) {
       const rows = matches.slice(0, input.maxResults).map(tripLine);
       return [
         `${matches.length} of ${considered} trips match${cached ? " (from cache, so this data is up to 15 minutes old)" : ""}.`,
-        `Columns: # date depart->arrive duration stops flights miles taxes seats program`,
+        TRIP_COLUMNS,
         ...rows,
         matches.length > rows.length ? `…${matches.length - rows.length} more not shown.` : "",
       ]
@@ -232,10 +214,11 @@ export function buildTools(ctx: AgentContext) {
     description:
       "Show the cheapest award price for each date across a range, broken out by mileage program. " +
       "Call this when the user asks which dates are cheapest, whether their date is a good one, or how prices vary across a week or month. " +
-      "Costs one Seats.aero API call. Do not call it for a single date — use search_itineraries instead.",
+      "Costs one Seats.aero API call. Do not call it for a single date — use search_itineraries instead. " +
+      "One origin and one destination only; use explore_destinations to compare several destinations.",
     inputSchema: z.object({
-      origin: airports,
-      destination: airports,
+      origin: airport,
+      destination: airport,
       startDate: isoDate,
       endDate: isoDate,
       cabin: cabinEnum.default("economy"),
@@ -260,12 +243,7 @@ export function buildTools(ctx: AgentContext) {
         return `No ${input.cabin} availability found between ${input.startDate} and ${input.endDate}.`;
       }
 
-      const rows = calendar.days.map((day) => {
-        const best = day.best[cabin];
-        return best
-          ? `${day.date}  ${best.miles.toLocaleString("en-US")} mi  ${best.source}${best.direct ? "  nonstop available" : ""}`
-          : `${day.date}  -`;
-      });
+      const rows = calendarLines(calendar, cabin);
 
       const cheapest = calendar.cheapest[cabin];
       const median = calendar.median[cabin];
@@ -274,9 +252,9 @@ export function buildTools(ctx: AgentContext) {
         `Cheapest ${input.cabin} award per date${cached ? " (from cache, so this data is up to 15 minutes old)" : ""}.`,
         ...rows,
         cheapest
-          ? `Cheapest overall: ${cheapest.miles.toLocaleString("en-US")} mi on ${cheapest.date} via ${cheapest.source}.`
+          ? `Cheapest overall: ${formatMiles(cheapest.miles)} mi on ${cheapest.date} via ${cheapest.source}.`
           : "",
-        median ? `Median across the range: ${median.toLocaleString("en-US")} mi.` : "",
+        median ? `Median across the range: ${formatMiles(median)} mi.` : "",
       ]
         .filter(Boolean)
         .join("\n");
