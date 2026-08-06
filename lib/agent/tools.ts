@@ -20,10 +20,14 @@ import { betaZodTool } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
 
 import {
+  buildDestinationBoard,
   buildPriceCalendar,
   cabinLetterFor,
   compareProgramOffers,
+  describeDestinationSets,
+  DESTINATION_SET_NAMES,
   filterItineraries,
+  resolveDestinations,
   valueAwards,
   type CabinLetter,
 } from "seats-mcp/core";
@@ -33,6 +37,7 @@ import { listWatches } from "../queries.ts";
 import { interactiveCallsToday } from "../usage.ts";
 import {
   calendarLines,
+  destinationBoardLines,
   formatMiles,
   money,
   TRIP_COLUMNS,
@@ -83,18 +88,23 @@ export class CallBudget {
     return Math.max(0, this.daily - interactiveCallsToday());
   }
 
-  /** Throws when a call would exceed either limit; the message reaches Claude. */
-  reserve(): void {
-    if (this.remainingToday <= 0) {
+  /**
+   * Throws when the calls would exceed either limit; the message reaches
+   * Claude. Takes a count because explore_destinations spends two — checking
+   * one at a time would let a round trip step over the daily ceiling between
+   * its legs.
+   */
+  reserve(calls = 1): void {
+    if (this.remainingToday < calls) {
       throw new Error(
         `Today's interactive search budget of ${this.daily} calls is spent. ` +
           `Answer from what you already retrieved and tell the user the ceiling ` +
           `resets at midnight UTC, or can be raised with INTERACTIVE_DAILY_BUDGET.`
       );
     }
-    if (this.remaining <= 0) {
+    if (this.remaining < calls) {
       throw new Error(
-        `This question has already used ${this.perTurn} searches, which is the ` +
+        `This question has already used ${this.used} of ${this.perTurn} searches, which is the ` +
           `per-question ceiling. Answer from what you retrieved; the user can ask ` +
           `a follow-up to search again.`
       );
@@ -449,7 +459,131 @@ export function buildTools(ctx: AgentContext) {
     },
   });
 
+  const exploreDestinations = betaZodTool({
+    name: "explore_destinations",
+    description:
+      "Cheapest award price per DESTINATION, ranked. Call this for open-ended questions — " +
+      "'where can I go cheaply', 'somewhere warm in November', 'best value long weekend'. " +
+      "IF THE USER HAS NOT SAID ROUGHLY WHERE IN THE WORLD THEY WANT TO GO, ASK BEFORE CALLING: " +
+      "a region set is a bet about scope, and the wrong bet returns a ranking that reads " +
+      "authoritative while answering a different question. " +
+      "Pass every airport the traveller would actually use as origin — DCA alone has almost no " +
+      "long-haul partner space while IAD carries it, so 'from DC' means DCA,IAD,BWI. " +
+      "Costs one API call one-way, two with a return date. " +
+      "Returns PRICES ONLY: no flight numbers and no times. That is the expected shape of a " +
+      "discovery answer, not an incomplete one. Use search_itineraries on a single route afterwards " +
+      "if the user wants actual flights.",
+    inputSchema: z.object({
+      origin: airports.describe("Origin airport code(s), e.g. DCA,IAD,BWI"),
+      destinations: airports
+        .optional()
+        .describe("Explicit candidates. Provide this OR region, not both."),
+      region: z
+        .enum(DESTINATION_SET_NAMES)
+        .optional()
+        .describe(`Named candidate set. ${describeDestinationSets()}`),
+      outboundDate: isoDate,
+      outboundEndDate: isoDate.optional().describe("At most 4 days after outboundDate"),
+      returnDate: isoDate
+        .optional()
+        .describe("Omit for one-way. Supplying it adds a second API call and ranks round trips."),
+      returnEndDate: isoDate.optional().describe("At most 4 days after returnDate"),
+      cabin: cabinEnum.default("economy"),
+      minSeats: z.number().int().min(1).max(9).default(1),
+      maxDestinations: z.number().int().min(1).max(40).default(25),
+      maxResults: z.number().int().min(1).max(40).default(20),
+    }),
+    run: async (input) => {
+      ctx.onToolStart?.("explore_destinations");
+
+      const origins = input.origin.toUpperCase().split(",");
+      let resolved;
+      try {
+        resolved = resolveDestinations({
+          destinations: input.destinations?.toUpperCase().split(","),
+          region: input.region,
+          origins,
+          maxDestinations: input.maxDestinations,
+        });
+      } catch (error) {
+        return error instanceof Error ? error.message : String(error);
+      }
+      if (resolved.airports.length === 0) {
+        return "No destination candidates remain after removing the origin airports.";
+      }
+
+      const roundTrip = input.returnDate !== undefined;
+      // Reserved up front: a two-call tool that checked one at a time could
+      // step over the daily ceiling between the legs.
+      ctx.budget.reserve(roundTrip ? 2 : 1);
+
+      const cabin = cabinLetterFor(input.cabin) as CabinLetter;
+      const base = {
+        startDate: input.outboundDate,
+        endDate: input.outboundEndDate ?? input.outboundDate,
+        cabins: input.cabin,
+        maxPages: 1,
+      };
+
+      const outbound = await collectAvailabilityCached(
+        {
+          ...base,
+          originAirport: origins.join(","),
+          destinationAirport: resolved.airports.join(","),
+        },
+        { source: "chat" }
+      );
+
+      // Orientation swapped for the return, with its own date range.
+      const inbound = roundTrip
+        ? await collectAvailabilityCached(
+            {
+              ...base,
+              startDate: input.returnDate as string,
+              endDate: input.returnEndDate ?? (input.returnDate as string),
+              originAirport: resolved.airports.join(","),
+              destinationAirport: origins.join(","),
+            },
+            { source: "chat" }
+          )
+        : undefined;
+
+      ctx.budget.record(outbound.apiCalls + (inbound?.apiCalls ?? 0));
+
+      const board = buildDestinationBoard({
+        outbound: {
+          records: outbound.result.items,
+          hasMore: outbound.result.hasMore,
+        },
+        inbound: inbound
+          ? { records: inbound.result.items, hasMore: inbound.result.hasMore }
+          : undefined,
+        origins,
+        requested: resolved.airports,
+        cabin,
+        minSeats: input.minSeats,
+      });
+
+      const limited = {
+        ...board,
+        rows: board.rows.slice(0, input.maxResults),
+        outboundOnly: board.roundTrip
+          ? board.outboundOnly
+          : board.outboundOnly.slice(0, input.maxResults),
+      };
+
+      return destinationBoardLines(limited, {
+        setName: resolved.setName,
+        dropped: resolved.dropped,
+        outboundDate: input.outboundDate,
+        returnDate: input.returnDate,
+        cached: outbound.cached && (inbound?.cached ?? true),
+      });
+    },
+  });
+
   return [
+    exploreDestinations,
     searchItineraries,
     priceCalendar,
     comparePrograms,
