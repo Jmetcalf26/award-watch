@@ -33,7 +33,8 @@ SMTP_PASS=…                 # Gmail needs 2FA and an App Password
 ALERT_FROM="Award Watch <you@example.com>"
 ALERT_TO=you@example.com
 AWARD_WATCH_DB=/home/dev/flights/award-watch/data/award-watch.db
-POLL_DAILY_BUDGET=400
+POLL_DAILY_BUDGET=400            # scheduled polling only
+INTERACTIVE_DAILY_BUDGET=150     # chat + ad-hoc search
 ANTHROPIC_API_KEY=sk-ant-…       # optional; enables /chat
 LOG_LEVEL=info                   # optional; debug|info|warn|error
 ```
@@ -98,13 +99,23 @@ It imports `seats-mcp/core` in-process rather than speaking MCP over stdio, so
 chat searches share the 15-minute cache and the quota accounting with `/search`
 and the poller.
 
-Two limits are enforced in code, not in the prompt:
+Three limits are enforced in code, not in the prompt:
 
-- **10 upstream API calls per conversation.** Reload the page to reset. A model
-  that can search in a loop is the biggest risk to the daily quota.
+- **12 upstream API calls per question.** A circuit breaker for a runaway tool
+  loop, sized so it never binds on an honest question — observed usage is 1–4
+  calls. Every user message gets a fresh allowance.
+- **`INTERACTIVE_DAILY_BUDGET` calls per day** (default 150), shared with
+  `/search` and read live from `api_usage`, so it holds across reloads and
+  separate conversations. This is the actual quota control; the per-question
+  cap is not.
 - **The assistant cannot create a watch.** `propose_watch` raises a card the
   user confirms; the server action then re-validates every field. Creating a
   watch commits recurring quota, so it takes a click.
+
+The model is not told how much budget is left. Surfacing a remaining-calls
+number invites it to run a narrower search to save one, and a worse answer
+costs more than the call does — so the prompt tells it to search as much as the
+question needs and lets the ceilings do the enforcing.
 
 Anthropic API usage is a second meter alongside the Seats.aero quota — roughly
 a few cents per exchange at Opus 5 pricing. The system prompt carries a cache
@@ -132,7 +143,9 @@ Roughly 1,000 calls/day. Each page of a search is one call. Defaults of a
 6-hour poll interval and one page cost 4 calls per watch per day, so 20 watches
 uses about 8%. `POLL_DAILY_BUDGET` caps scheduled polling only — interactive
 search and chat spend from the same quota and are counted but not capped, so the
-budget should leave them headroom. `/activity` shows the split.
+budget should leave them headroom. Interactive use has its own ceiling,
+`INTERACTIVE_DAILY_BUDGET`, so the two cannot starve each other.
+`/activity` shows the split.
 
 ## Observability
 

@@ -26,7 +26,7 @@ type ChatEvent =
   | { type: "text"; delta: string }
   | { type: "tool"; name: string }
   | { type: "proposal"; proposal: WatchProposal }
-  | { type: "done"; apiCalls: number; budgetRemaining: number }
+  | { type: "done"; apiCalls: number; dailyRemaining: number; dailyLimit: number }
   | { type: "error"; message: string };
 
 interface Turn {
@@ -61,8 +61,6 @@ const SUGGESTIONS = [
     prompt: "Is 37,500 miles worth it if the cash fare is $218 each?",
   },
 ];
-
-const MAX_BUDGET = 10;
 
 // ------------------------------------------------------------------ pieces
 
@@ -205,11 +203,20 @@ function ProposalCard({ proposal }: { proposal: WatchProposal }) {
 
 // ------------------------------------------------------------------- panel
 
-export function ChatPanel({ configured }: { configured: boolean }) {
+export function ChatPanel({
+  configured,
+  dailyRemaining,
+  dailyLimit,
+}: {
+  configured: boolean;
+  dailyRemaining: number;
+  dailyLimit: number;
+}) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [budget, setBudget] = useState<number | null>(null);
+  // Seeded from the server so the meter is right before the first question.
+  const [remaining, setRemaining] = useState(dailyRemaining);
   const endRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
@@ -294,7 +301,7 @@ export function ChatPanel({ configured }: { configured: boolean }) {
               }));
               break;
             case "done":
-              setBudget(event.budgetRemaining);
+              setRemaining(event.dailyRemaining);
               break;
             case "error":
               patch((turn) => ({ ...turn, error: event.message }));
@@ -315,8 +322,6 @@ export function ChatPanel({ configured }: { configured: boolean }) {
       setBusy(false);
     }
   }
-
-  const spent = budget === null ? 0 : MAX_BUDGET - budget;
 
   return (
     <div className="flex min-h-[calc(100vh-16rem)] flex-col">
@@ -466,18 +471,23 @@ export function ChatPanel({ configured }: { configured: boolean }) {
             </kbd>{" "}
             for a new line
           </p>
-          <p className="flex items-center gap-2">
+          <p
+            className="flex items-center gap-2"
+            title={`Shared across chat and /search, resets at midnight UTC`}
+          >
             <span className="numeric">
-              {budget === null ? MAX_BUDGET : budget}/{MAX_BUDGET}
+              {remaining}/{dailyLimit}
             </span>
-            <span className="hidden sm:inline">API calls left</span>
+            <span className="hidden sm:inline">searches left today</span>
             <span
               className="flex h-1.5 w-16 overflow-hidden rounded-full bg-inset"
               aria-hidden="true"
             >
               <span
                 className="h-full rounded-full bg-accent transition-[width]"
-                style={{ width: `${100 - (spent / MAX_BUDGET) * 100}%` }}
+                style={{
+                  width: `${dailyLimit === 0 ? 0 : (remaining / dailyLimit) * 100}%`,
+                }}
               />
             </span>
           </p>

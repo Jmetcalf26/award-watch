@@ -17,6 +17,10 @@ const schema = z.object({
   AWARD_WATCH_DB: z.string().min(1).default("./data/award-watch.db"),
   /** Scheduled API calls allowed per day. 0 pauses all scheduled polling. */
   POLL_DAILY_BUDGET: z.coerce.number().int().nonnegative().default(400),
+  // Interactive (chat + ad-hoc search) calls per day. Separate from the poll
+  // budget on purpose: a busy afternoon of asking must not starve the
+  // scheduled runs, and a quiet one must not licence unbounded searching.
+  INTERACTIVE_DAILY_BUDGET: z.coerce.number().int().nonnegative().default(150),
 
   // Optional: enables the chat assistant. isChatConfigured() gates its use.
   ANTHROPIC_API_KEY: z.string().optional(),

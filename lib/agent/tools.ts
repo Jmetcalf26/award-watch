@@ -32,21 +32,37 @@ import {
 
 import { collectAvailabilityCached, collectTripsCached } from "../apiCache.ts";
 import { listWatches } from "../queries.ts";
+import { interactiveCallsToday } from "../usage.ts";
 
 /**
- * A conversation's allowance of upstream Seats.aero calls. An LLM that can
- * search in a loop is the single biggest risk to the ~1,000/day quota, so the
- * ceiling is enforced here rather than trusted to the prompt.
+ * Two limits on upstream Seats.aero calls, doing two different jobs.
+ *
+ * `perTurn` is a circuit breaker. A model that can search in a loop is the one
+ * way a single question turns into dozens of calls, and the iteration ceiling
+ * does not bound it — one assistant turn may issue several tool calls. This is
+ * sized so it never binds on an honest question; it exists for the pathological
+ * case, and a fresh allowance is granted for every user message.
+ *
+ * `daily` is the quota control. It counts every interactive call made today
+ * from any surface, chat and /search alike, read live from `api_usage` — so it
+ * still holds across page reloads and separate conversations, which a
+ * per-conversation counter never did.
+ *
+ * Neither is mentioned to the model in normal operation. Telling it how much
+ * budget is left invites it to run a worse search to save a call, and a worse
+ * answer costs far more than the call does.
  */
 export class CallBudget {
-  // Declared explicitly rather than as a constructor parameter property:
+  // Declared explicitly rather than as constructor parameter properties:
   // Node's strip-only TypeScript mode cannot emit the implicit assignment,
   // and lib/ has to stay loadable by a bare `node file.ts`.
-  readonly limit: number;
+  readonly perTurn: number;
+  readonly daily: number;
   private spent = 0;
 
-  constructor(limit: number) {
-    this.limit = limit;
+  constructor(perTurn: number, daily: number) {
+    this.perTurn = perTurn;
+    this.daily = daily;
   }
 
   get used(): number {
@@ -54,15 +70,28 @@ export class CallBudget {
   }
 
   get remaining(): number {
-    return Math.max(0, this.limit - this.spent);
+    return Math.max(0, this.perTurn - this.spent);
   }
 
-  /** Throws when a call would exceed the budget; the message reaches Claude. */
+  /** Calls left against today's interactive ceiling, across every surface. */
+  get remainingToday(): number {
+    return Math.max(0, this.daily - interactiveCallsToday());
+  }
+
+  /** Throws when a call would exceed either limit; the message reaches Claude. */
   reserve(): void {
+    if (this.remainingToday <= 0) {
+      throw new Error(
+        `Today's interactive search budget of ${this.daily} calls is spent. ` +
+          `Answer from what you already retrieved and tell the user the ceiling ` +
+          `resets at midnight UTC, or can be raised with INTERACTIVE_DAILY_BUDGET.`
+      );
+    }
     if (this.remaining <= 0) {
       throw new Error(
-        `Search budget exhausted for this conversation (${this.limit} upstream API calls). ` +
-          `Answer from what you already retrieved, and tell the user to start a new chat for more searches.`
+        `This question has already used ${this.perTurn} searches, which is the ` +
+          `per-question ceiling. Answer from what you retrieved; the user can ask ` +
+          `a follow-up to search again.`
       );
     }
   }
@@ -188,7 +217,7 @@ export function buildTools(ctx: AgentContext) {
 
       const rows = matches.slice(0, input.maxResults).map(tripLine);
       return [
-        `${matches.length} of ${considered} trips match${cached ? " (served from cache, 0 API calls)" : ` (${apiCalls} API call)`}. Budget remaining: ${ctx.budget.remaining}.`,
+        `${matches.length} of ${considered} trips match${cached ? " (from cache, so this data is up to 15 minutes old)" : ""}.`,
         `Columns: # date depart->arrive duration stops flights miles taxes seats program`,
         ...rows,
         matches.length > rows.length ? `…${matches.length - rows.length} more not shown.` : "",
@@ -242,7 +271,7 @@ export function buildTools(ctx: AgentContext) {
       const median = calendar.median[cabin];
 
       return [
-        `Cheapest ${input.cabin} award per date${cached ? " (cached, 0 API calls)" : ` (${apiCalls} API call)`}. Budget remaining: ${ctx.budget.remaining}.`,
+        `Cheapest ${input.cabin} award per date${cached ? " (from cache, so this data is up to 15 minutes old)" : ""}.`,
         ...rows,
         cheapest
           ? `Cheapest overall: ${cheapest.miles.toLocaleString("en-US")} mi on ${cheapest.date} via ${cheapest.source}.`
@@ -306,7 +335,7 @@ export function buildTools(ctx: AgentContext) {
       });
 
       return [
-        `${comparison.flights.length} flights bookable via 2+ programs${cached ? " (cached, 0 API calls)" : ` (${apiCalls} API call)`}. Budget remaining: ${ctx.budget.remaining}.`,
+        `${comparison.flights.length} flights bookable via 2+ programs${cached ? " (from cache, so this data is up to 15 minutes old)" : ""}.`,
         ...blocks,
       ].join("\n");
     },

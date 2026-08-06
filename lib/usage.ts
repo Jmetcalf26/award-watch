@@ -153,6 +153,18 @@ export function quotaToday(now: Date = new Date()): QuotaToday {
   return { total, bySource, cacheHits: counts.hits, requests: counts.requests };
 }
 
+/** Calls today from user-initiated work: chat and ad-hoc search. */
+export function interactiveCallsToday(now: Date = new Date()): number {
+  return (
+    db()
+      .prepare(
+        `SELECT COALESCE(SUM(calls), 0) AS n FROM api_usage
+         WHERE occurred_at >= ? AND source IN ('chat', 'search')`
+      )
+      .get(utcMidnight(now)) as { n: number }
+  ).n;
+}
+
 export interface ChatSpend {
   turns: number;
   costUsd: number;

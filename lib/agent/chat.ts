@@ -16,8 +16,13 @@ import { buildTools, CallBudget, type AgentContext, type WatchProposal } from ".
 
 const log = logger("chat");
 
-/** Upstream Seats.aero calls one conversation may spend. */
-export const DEFAULT_CALL_BUDGET = 10;
+/**
+ * Upstream Seats.aero calls one user question may spend. A circuit breaker for
+ * a runaway tool loop, not a quota control — the daily ceiling in env does that
+ * job. Observed honest usage is 1-4 calls, so this should never bind in
+ * practice; if it starts binding, raise it rather than let the model ration.
+ */
+export const CALLS_PER_TURN = 12;
 
 /** Assistant turns per user message. Bounds a runaway tool loop. */
 const MAX_ITERATIONS = 8;
@@ -35,7 +40,7 @@ export type ChatEvent =
   | { type: "text"; delta: string }
   | { type: "tool"; name: string }
   | { type: "proposal"; proposal: WatchProposal }
-  | { type: "done"; apiCalls: number; budgetRemaining: number }
+  | { type: "done"; apiCalls: number; dailyRemaining: number; dailyLimit: number }
   | { type: "error"; message: string };
 
 export function isChatConfigured(): boolean {
@@ -63,8 +68,12 @@ Search award availability, compare prices across dates and mileage programs, val
 - **Taxes are shown in the currency charged and are not converted.** Do not add amounts in different currencies together.
 - **Miles are not free.** When the user mentions a cash price, run value_award — a redemption below roughly 1.2-1.5 cents per mile is usually worse than paying cash.
 
-# Budget discipline
-Each search costs one call against a shared daily quota, and this conversation has a hard ceiling. Before searching, check whether you already have the answer from an earlier result in this conversation. Prefer one well-scoped search over several exploratory ones. When the budget runs out, say so plainly and work from what you already have.
+# Searching
+Search as much as the question genuinely needs. Limits are enforced in code, so do not ration yourself or narrow a search to save a call — an incomplete answer costs the user far more than an API call does. If you are unsure whether a second search would improve the answer, run it.
+
+The one thing worth avoiding is redundancy: results from earlier in this conversation are still in front of you, and re-running the same route and dates returns the same rows. Widen or change a search rather than repeat one.
+
+If a search is refused because a limit was reached, say so plainly, answer from what you have, and do not apologise at length.
 
 # Communicating
 Lead with the answer. The first sentence should be the thing the user would ask for if they said "just tell me." Supporting detail comes after.
@@ -90,7 +99,7 @@ export interface ChatOptions {
  */
 export async function* runChat({
   history,
-  budget = new CallBudget(DEFAULT_CALL_BUDGET),
+  budget = new CallBudget(CALLS_PER_TURN, env().INTERACTIVE_DAILY_BUDGET),
   signal,
 }: ChatOptions): AsyncGenerator<ChatEvent> {
   const problem = chatConfigProblem();
@@ -275,5 +284,10 @@ export async function* runChat({
   }
 
   persist(iterations);
-  yield { type: "done", apiCalls: budget.used, budgetRemaining: budget.remaining };
+  yield {
+    type: "done",
+    apiCalls: budget.used,
+    dailyRemaining: budget.remainingToday,
+    dailyLimit: budget.daily,
+  };
 }
