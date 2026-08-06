@@ -137,6 +137,13 @@ export async function* runChat({
     for await (const stream of runner) {
       iterations += 1;
 
+      // Tools run while the runner produces this stream, so anything recorded
+      // by now belongs *before* this turn's text. Draining only after the
+      // stream would show the indicator after the answer it informed.
+      while (pendingTools.length > 0) {
+        yield { type: "tool", name: pendingTools.shift() as string };
+      }
+
       for await (const event of stream) {
         if (
           event.type === "content_block_delta" &&
