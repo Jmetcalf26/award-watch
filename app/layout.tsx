@@ -23,6 +23,7 @@ const NAV = [
   { href: "/chat", label: "Ask" },
   { href: "/search", label: "Search" },
   { href: "/alerts", label: "Alerts" },
+  { href: "/activity", label: "Activity" },
 ];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

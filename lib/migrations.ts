@@ -126,4 +126,43 @@ export const MIGRATIONS: readonly string[] = [
     api_calls INTEGER NOT NULL
   );
   `,
+
+  // 2 — usage accounting. `polls` only ever recorded scheduled runs, so the
+  // quota meter ignored every interactive search. These two tables make both
+  // meters (Seats.aero quota and Anthropic spend) reflect reality.
+  `
+  CREATE TABLE api_usage (
+    id INTEGER PRIMARY KEY,
+    occurred_at TEXT NOT NULL,
+    source TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    route TEXT,
+    calls INTEGER NOT NULL,
+    cache_hit INTEGER NOT NULL,
+    scanned INTEGER,
+    duration_ms INTEGER,
+    watch_id INTEGER
+  );
+  CREATE INDEX api_usage_time ON api_usage(occurred_at);
+  CREATE INDEX api_usage_source ON api_usage(source, occurred_at);
+
+  CREATE TABLE chat_turns (
+    id INTEGER PRIMARY KEY,
+    started_at TEXT NOT NULL,
+    duration_ms INTEGER,
+    question TEXT NOT NULL,
+    reply TEXT,
+    tools TEXT NOT NULL DEFAULT '[]',
+    iterations INTEGER NOT NULL DEFAULT 0,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL NOT NULL DEFAULT 0,
+    api_calls INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL,
+    error TEXT
+  );
+  CREATE INDEX chat_turns_time ON chat_turns(started_at);
+  `,
 ];

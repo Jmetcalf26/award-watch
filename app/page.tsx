@@ -1,7 +1,8 @@
 import Link from "next/link";
 
 import { env } from "@/lib/env";
-import { apiCallsToday, sparklineSeries, watchSummaries } from "@/lib/queries";
+import { sparklineSeries, watchSummaries } from "@/lib/queries";
+import { chatSpendToday, quotaToday } from "@/lib/usage";
 import { dailyCallCost } from "@/lib/watch";
 import { Sparkline } from "./watches/[id]/HistoryChart";
 
@@ -23,7 +24,9 @@ function ago(iso: string | null): string {
 
 export default function DashboardPage() {
   const watches = watchSummaries();
-  const spent = apiCallsToday();
+  const quota = quotaToday();
+  const chat = chatSpendToday();
+  const spent = quota.total;
   const budget = env().POLL_DAILY_BUDGET;
   const scheduled = watches
     .filter((watch) => watch.enabled)
@@ -56,7 +59,7 @@ export default function DashboardPage() {
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-sm font-semibold">API quota</h2>
           <p className="numeric text-sm text-neutral-500">
-            {spent} of {budget} scheduled calls today
+            {spent} calls today · budget {budget}
           </p>
         </div>
         <div className="mt-2 h-2 overflow-hidden rounded-full bg-neutral-200 dark:bg-neutral-800">
@@ -66,9 +69,19 @@ export default function DashboardPage() {
           />
         </div>
         <p className="mt-2 text-xs text-neutral-500">
-          Active watches are committed to about {scheduled} calls/day. The
-          partner quota is roughly 1,000; the budget reserves the rest for
-          interactive searching, which this ledger cannot see.
+          {quota.bySource.length > 0
+            ? `${quota.bySource.map((s) => `${s.source} ${s.calls}`).join(", ")}. `
+            : ""}
+          Active watches commit about {scheduled} calls/day against a partner
+          quota of roughly 1,000; the {budget}-call budget caps scheduled
+          polling only.{" "}
+          {chat.turns > 0
+            ? `Claude spend today $${chat.costUsd.toFixed(2)} over ${chat.turns} turn${chat.turns === 1 ? "" : "s"}. `
+            : ""}
+          <Link href="/activity" className="underline">
+            Activity
+          </Link>{" "}
+          has the detail.
         </p>
       </section>
 

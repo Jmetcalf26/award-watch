@@ -196,7 +196,8 @@ function collectOptions(query: SearchQuery): CollectOptions {
 export async function runSearch(query: SearchQuery): Promise<SearchOutcome> {
   const cabin = cabinLetterFor(query.cabin) as CabinLetter;
   const { result, cached, apiCalls } = await collectTripsCached(
-    collectOptions(query)
+    collectOptions(query),
+    { source: "search" }
   );
 
   const filtered = filterItineraries(result.items, {
@@ -225,10 +226,10 @@ export async function runCalendar(
   query: SearchQuery
 ): Promise<{ calendar: PriceCalendar; cached: boolean; apiCalls: number }> {
   const cabin = cabinLetterFor(query.cabin) as CabinLetter;
-  const { result, cached, apiCalls } = await collectAvailabilityCached({
-    ...collectOptions(query),
-    maxPages: 1,
-  });
+  const { result, cached, apiCalls } = await collectAvailabilityCached(
+    { ...collectOptions(query), maxPages: 1 },
+    { source: "search" }
+  );
 
   return {
     calendar: buildPriceCalendar(result.items, { cabins: [cabin] }),

@@ -10,7 +10,11 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { BetaMessage } from "@anthropic-ai/sdk/resources/beta";
 
 import { env } from "../env.ts";
+import { logger, stopwatch } from "../log.ts";
+import { costUsd, recordChatTurn } from "../usage.ts";
 import { buildTools, CallBudget, type AgentContext, type WatchProposal } from "./tools.ts";
+
+const log = logger("chat");
 
 /** Upstream Seats.aero calls one conversation may spend. */
 export const DEFAULT_CALL_BUDGET = 10;
@@ -97,11 +101,61 @@ export async function* runChat({
 
   const client = new Anthropic({ apiKey: env().ANTHROPIC_API_KEY });
 
+  const startedAt = new Date().toISOString();
+  const elapsed = stopwatch();
+  const question = history[history.length - 1]?.content ?? "";
+  const toolsUsed: string[] = [];
+  const usage = {
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+  };
+  let reply = "";
+  let status: "ok" | "error" | "refusal" = "ok";
+  let failure: string | undefined;
+
+  const persist = (iterations: number) => {
+    const durationMs = elapsed();
+    const cost = costUsd(usage);
+    try {
+      recordChatTurn({
+        startedAt,
+        durationMs,
+        question,
+        reply,
+        tools: toolsUsed,
+        iterations,
+        apiCalls: budget.used,
+        status,
+        error: failure,
+        ...usage,
+      });
+    } catch (error) {
+      log.exception("could not record chat turn", error);
+    }
+    log.info("turn complete", {
+      status,
+      iterations,
+      tools: toolsUsed.join(",") || "none",
+      seatsCalls: budget.used,
+      in: usage.inputTokens,
+      out: usage.outputTokens,
+      cacheRead: usage.cacheReadTokens,
+      cost: `$${cost.toFixed(4)}`,
+      ms: durationMs,
+    });
+  };
+
   const pendingTools: string[] = [];
   const context: AgentContext = {
     budget,
     proposals: [],
-    onToolStart: (name) => pendingTools.push(name),
+    onToolStart: (name) => {
+      pendingTools.push(name);
+      toolsUsed.push(name);
+      log.debug("tool call", { name });
+    },
   };
 
   const runner = client.beta.messages.toolRunner({
@@ -150,6 +204,7 @@ export async function* runChat({
           event.delta.type === "text_delta" &&
           event.delta.text
         ) {
+          reply += event.delta.text;
           yield { type: "text", delta: event.delta.text };
         }
       }
@@ -164,19 +219,34 @@ export async function* runChat({
 
       const message: BetaMessage = await stream.finalMessage();
 
+      // Accumulate across turns: `usage` is per assistant message, and one
+      // user question can span several tool-using turns.
+      usage.inputTokens += message.usage.input_tokens ?? 0;
+      usage.outputTokens += message.usage.output_tokens ?? 0;
+      usage.cacheReadTokens += message.usage.cache_read_input_tokens ?? 0;
+      usage.cacheWriteTokens += message.usage.cache_creation_input_tokens ?? 0;
+
       // A refusal arrives as a successful response, not an error. Check it
       // before treating content as an answer.
       if (message.stop_reason === "refusal") {
+        status = "refusal";
+        failure = message.stop_details?.explanation ?? "declined by safety classifiers";
+        log.warn("refusal", { category: message.stop_details?.category ?? "unknown" });
+        persist(iterations);
         yield {
           type: "error",
           message:
             "Claude declined this request" +
-            (message.stop_details?.explanation ? `: ${message.stop_details.explanation}` : "."),
+            (message.stop_details?.explanation ? `: ${failure}` : "."),
         };
         return;
       }
 
       if (iterations >= MAX_ITERATIONS) {
+        status = "error";
+        failure = `hit the ${MAX_ITERATIONS}-iteration ceiling`;
+        log.warn("iteration ceiling hit", { iterations, tools: toolsUsed.join(",") });
+        persist(iterations);
         yield {
           type: "error",
           message: `Stopped after ${MAX_ITERATIONS} steps to avoid a runaway loop. Ask a narrower question.`,
@@ -186,12 +256,13 @@ export async function* runChat({
     }
   } catch (error) {
     if (signal?.aborted) {
+      log.info("aborted by client", { iterations, ms: elapsed() });
       return;
     }
-    yield {
-      type: "error",
-      message: error instanceof Error ? error.message : "Chat failed.",
-    };
+    status = "error";
+    failure = log.exception("turn failed", error, { iterations });
+    persist(iterations);
+    yield { type: "error", message: failure };
     return;
   }
 
@@ -203,5 +274,6 @@ export async function* runChat({
     yield { type: "proposal", proposal: context.proposals.shift() as WatchProposal };
   }
 
+  persist(iterations);
   yield { type: "done", apiCalls: budget.used, budgetRemaining: budget.remaining };
 }

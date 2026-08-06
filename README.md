@@ -34,6 +34,8 @@ ALERT_FROM="Award Watch <you@example.com>"
 ALERT_TO=you@example.com
 AWARD_WATCH_DB=/home/dev/flights/award-watch/data/award-watch.db
 POLL_DAILY_BUDGET=400
+ANTHROPIC_API_KEY=sk-ant-…       # optional; enables /chat
+LOG_LEVEL=info                   # optional; debug|info|warn|error
 ```
 
 `.env.local` is a symlink to that file so Next picks it up natively:
@@ -128,5 +130,29 @@ Snapshots older than 18 months are pruned on each poll.
 
 Roughly 1,000 calls/day. Each page of a search is one call. Defaults of a
 6-hour poll interval and one page cost 4 calls per watch per day, so 20 watches
-uses about 8%. `POLL_DAILY_BUDGET` caps scheduled use and leaves headroom for
-interactive searching, which the ledger cannot see.
+uses about 8%. `POLL_DAILY_BUDGET` caps scheduled polling only — interactive
+search and chat spend from the same quota and are counted but not capped, so the
+budget should leave them headroom. `/activity` shows the split.
+
+## Observability
+
+Every upstream call passes through `lib/apiCache.ts`, the one chokepoint, which
+records a row in `api_usage` tagged with its source (`poll` | `search` | `chat`)
+and whether the local cache served it. Chat turns record tokens, computed cost,
+tools called, and iteration count in `chat_turns`. Both are pruned to 90 days by
+the poller.
+
+`/activity` renders all of it: calls today by source, cache hit rate, Claude
+spend, and the recent call and turn logs. The dashboard quota meter reads the
+same table, so it now counts every call rather than just the scheduled slice.
+
+Logs are structured key=value lines from `lib/log.ts`. warn and error go to
+stderr so `journalctl -p warning` filters usefully:
+
+```
+journalctl --user -u award-watch-poll -f
+journalctl --user -u award-watch-web -p warning
+```
+
+`LOG_LEVEL` (`debug` | `info` | `warn` | `error`, default `info`) controls
+verbosity; `debug` adds cache hits and individual tool calls.

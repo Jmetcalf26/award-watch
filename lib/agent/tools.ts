@@ -169,7 +169,7 @@ export function buildTools(ctx: AgentContext) {
         cabins: input.cabin,
         onlyDirect: input.maxStops === 0 ? true : undefined,
         maxPages: 1,
-      });
+      }, { source: "chat" });
       ctx.budget.record(apiCalls);
 
       const { matches, considered } = filterItineraries(result.items, {
@@ -223,7 +223,7 @@ export function buildTools(ctx: AgentContext) {
         endDate: input.endDate,
         cabins: input.cabin,
         maxPages: 1,
-      });
+      }, { source: "chat" });
       ctx.budget.record(apiCalls);
 
       const calendar = buildPriceCalendar(result.items, { cabins: [cabin] });
@@ -279,7 +279,7 @@ export function buildTools(ctx: AgentContext) {
         endDate: input.date,
         cabins: input.cabin,
         maxPages: 1,
-      });
+      }, { source: "chat" });
       ctx.budget.record(apiCalls);
 
       const comparison = compareProgramOffers(result.items, {

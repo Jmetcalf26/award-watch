@@ -9,6 +9,8 @@
 
 import { pruneApiCache } from "../lib/apiCache.ts";
 import { env } from "../lib/env.ts";
+import { logger } from "../lib/log.ts";
+import { pruneUsage } from "../lib/usage.ts";
 import { drainOutbox } from "../lib/mailer.ts";
 import { runWatch } from "../lib/poll.ts";
 import {
@@ -25,10 +27,11 @@ const INTER_WATCH_DELAY_MS = 500;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const logger_ = logger("poller");
+
+/** Thin shim so the existing call sites keep reading as prose. */
 function log(message: string): void {
-  // systemd captures stdout into the journal, so a bare timestamped line is
-  // the whole logging strategy.
-  console.log(`${new Date().toISOString()} ${message}`);
+  logger_.info(message);
 }
 
 async function main(): Promise<number> {
@@ -101,6 +104,11 @@ async function main(): Promise<number> {
   const aged = pruneSnapshots();
   if (aged > 0) {
     log(`pruned ${aged} snapshot rows older than 18 months`);
+  }
+
+  const oldUsage = pruneUsage();
+  if (oldUsage > 0) {
+    log(`pruned ${oldUsage} usage rows older than 90 days`);
   }
 
   const committed = due.reduce(

@@ -45,7 +45,10 @@ export async function runWatch(watch: WatchRow): Promise<PollOutcome> {
   let scanned = 0;
 
   try {
-    const collected = await collectTripsCached(watchCollectOptions(watch));
+    const collected = await collectTripsCached(watchCollectOptions(watch), {
+      source: "poll",
+      watchId: watch.id,
+    });
     apiCalls = collected.apiCalls;
     scanned = collected.result.scanned;
     trips = [...filterItineraries(collected.result.items, watchFilter(watch)).matches];
