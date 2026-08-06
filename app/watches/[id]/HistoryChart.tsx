@@ -11,7 +11,10 @@ import { useId, useMemo, useState } from "react";
  *
  * One series, so no legend — the heading names it. Colors are the validated
  * categorical slot 1 for each mode (light #2a78d6 on #ffffff, dark #3987e5 on
- * #171717); both clear the lightness band, chroma floor and 3:1 contrast.
+ * #171717); both clear the lightness band, chroma floor and 3:1 contrast. The
+ * card surface is pinned to those two values in globals.css so the validation
+ * still holds. Mode is keyed off [data-theme], not prefers-color-scheme, so
+ * the chart follows the app's theme toggle rather than only the OS.
  */
 
 export interface HistoryPoint {
@@ -79,10 +82,13 @@ export function HistoryChart({ points }: { points: HistoryPoint[] }) {
 
   if (!model) {
     return (
-      <p className="rounded-lg border border-dashed border-neutral-300 p-6 text-center text-sm text-neutral-500 dark:border-neutral-700">
-        No history yet. Each check records only what changed, so the series
-        builds as prices move.
-      </p>
+      <div className="rounded-xl border border-dashed border-line-strong px-6 py-10 text-center">
+        <p className="text-sm font-medium">No history yet</p>
+        <p className="mx-auto mt-1.5 max-w-md text-sm leading-relaxed text-muted">
+          Each check records only what changed, so the series builds as prices
+          move.
+        </p>
+      </div>
     );
   }
 
@@ -90,7 +96,7 @@ export function HistoryChart({ points }: { points: HistoryPoint[] }) {
   const active = hover === null ? null : coords[hover];
 
   return (
-    <div className="viz-root relative rounded-lg border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900">
+    <div className="viz-root relative rounded-xl border border-line bg-card p-3 shadow-card">
       <style>{`
         .viz-root {
           --series-1: #2a78d6;
@@ -99,13 +105,11 @@ export function HistoryChart({ points }: { points: HistoryPoint[] }) {
           --muted: #898781;
           --surface-1: #ffffff;
         }
-        @media (prefers-color-scheme: dark) {
-          .viz-root {
-            --series-1: #3987e5;
-            --grid: #2c2c2a;
-            --axis: #383835;
-            --surface-1: #171717;
-          }
+        [data-theme="dark"] .viz-root {
+          --series-1: #3987e5;
+          --grid: #2c2c2a;
+          --axis: #383835;
+          --surface-1: #171717;
         }
       `}</style>
 
@@ -226,12 +230,12 @@ export function HistoryChart({ points }: { points: HistoryPoint[] }) {
         {active ? (
           <p className="numeric">
             <strong>{active.miles.toLocaleString("en-US")} mi</strong>
-            <span className="ml-2 text-neutral-500">
+            <span className="ml-2 text-muted">
               {active.observedAt.replace("T", " ").slice(0, 16)}Z
             </span>
           </p>
         ) : (
-          <p className="text-neutral-500">
+          <p className="text-subtle">
             Hover for a reading. The line steps because an award price holds
             until it changes.
           </p>
@@ -265,7 +269,7 @@ export function Sparkline({ points }: { points: HistoryPoint[] }) {
 
   return (
     <svg viewBox={`0 0 ${w} ${h}`} width={w} height={h} aria-hidden="true" className="viz-root">
-      <style>{`.viz-root { --series-1: #2a78d6; } @media (prefers-color-scheme: dark) { .viz-root { --series-1: #3987e5; } }`}</style>
+      <style>{`.viz-root { --series-1: #2a78d6; } [data-theme="dark"] .viz-root { --series-1: #3987e5; }`}</style>
       <path d={d} fill="none" stroke="var(--series-1)" strokeWidth={2} strokeLinejoin="round" />
     </svg>
   );

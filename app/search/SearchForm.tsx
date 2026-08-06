@@ -4,33 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import type { SearchQuery } from "@/lib/search";
-
-const FIELD =
-  "w-full rounded-md border border-neutral-300 bg-white px-2.5 py-1.5 text-sm " +
-  "focus:border-neutral-500 focus:outline-none dark:border-neutral-700 dark:bg-neutral-900";
-const LABEL = "block text-xs font-medium text-neutral-500 dark:text-neutral-400";
-
-function Field({
-  label,
-  hint,
-  children,
-}: {
-  label: string;
-  hint?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="block space-y-1">
-      <span className={LABEL}>
-        {label}
-        {hint ? (
-          <span className="ml-1 font-normal text-neutral-400">{hint}</span>
-        ) : null}
-      </span>
-      {children}
-    </label>
-  );
-}
+import { Button, Field, FIELD } from "@/app/ui/primitives";
 
 /**
  * `cabins` arrives as a prop rather than being imported from seats-mcp/core.
@@ -46,6 +20,17 @@ export function SearchForm({
 }) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
+
+  // Any filter set on load means the user was using them; keep them visible.
+  const filtersUsed = Boolean(
+    initial?.departAfter ||
+      initial?.departBefore ||
+      initial?.arriveAfter ||
+      initial?.arriveBefore ||
+      initial?.maxStops !== undefined ||
+      (initial?.minSeats ?? 1) > 1 ||
+      (initial?.maxPages ?? 1) > 1
+  );
 
   // Navigation happens only on submit. An onChange-driven search would spend
   // an API call per keystroke against a ~1,000/day quota.
@@ -68,16 +53,18 @@ export function SearchForm({
   return (
     <form
       onSubmit={submit}
-      className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900"
+      className="rounded-xl border border-line bg-card p-4 shadow-card"
     >
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_1fr_auto]">
         <Field label="From" hint="LAX or SFO,LAX">
           <input
             name="origin"
             required
             defaultValue={initial?.origin ?? ""}
             placeholder="LAX"
-            className={`${FIELD} uppercase`}
+            autoComplete="off"
+            spellCheck={false}
+            className={`${FIELD} iata uppercase`}
           />
         </Field>
         <Field label="To">
@@ -86,7 +73,9 @@ export function SearchForm({
             required
             defaultValue={initial?.destination ?? ""}
             placeholder="DCA"
-            className={`${FIELD} uppercase`}
+            autoComplete="off"
+            spellCheck={false}
+            className={`${FIELD} iata uppercase`}
           />
         </Field>
         <Field label="Earliest date">
@@ -119,87 +108,108 @@ export function SearchForm({
             ))}
           </select>
         </Field>
-        <Field label="Min seats" hint="passengers">
-          <input
-            type="number"
-            name="minSeats"
-            min={1}
-            max={9}
-            defaultValue={initial?.minSeats ?? 1}
-            className={FIELD}
-          />
-        </Field>
-
-        <Field label="Depart after">
-          <input
-            type="time"
-            name="departAfter"
-            defaultValue={initial?.departAfter ?? ""}
-            className={FIELD}
-          />
-        </Field>
-        <Field label="Depart before">
-          <input
-            type="time"
-            name="departBefore"
-            defaultValue={initial?.departBefore ?? ""}
-            className={FIELD}
-          />
-        </Field>
-        <Field label="Arrive after">
-          <input
-            type="time"
-            name="arriveAfter"
-            defaultValue={initial?.arriveAfter ?? ""}
-            className={FIELD}
-          />
-        </Field>
-        <Field label="Arrive by">
-          <input
-            type="time"
-            name="arriveBefore"
-            defaultValue={initial?.arriveBefore ?? ""}
-            className={FIELD}
-          />
-        </Field>
-        <Field label="Max stops" hint="any">
-          <select
-            name="maxStops"
-            defaultValue={initial?.maxStops ?? ""}
-            className={FIELD}
+        <div className="flex items-end">
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={pending}
+            className="w-full lg:w-auto"
           >
-            <option value="">any</option>
-            <option value="0">nonstop</option>
-            <option value="1">1</option>
-            <option value="2">2</option>
-          </select>
-        </Field>
-        <Field label="Pages" hint="1 API call each">
-          <select
-            name="maxPages"
-            defaultValue={initial?.maxPages ?? 1}
-            className={FIELD}
-          >
-            <option value="1">1</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-          </select>
-        </Field>
+            {pending ? "Searching…" : "Search"}
+          </Button>
+        </div>
       </div>
 
-      <div className="mt-3 flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
-        >
-          {pending ? "Searching…" : "Search"}
-        </button>
-        <p className="text-xs text-neutral-500">
-          Times are local to each airport. Depart-before earlier than
+      <details open={filtersUsed} className="group mt-3 border-t border-line pt-3">
+        <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-muted transition-colors hover:text-ink">
+          <svg
+            viewBox="0 0 24 24"
+            className="size-3.5 transition-transform group-open:rotate-90"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+          Time windows and filters
+        </summary>
+
+        <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+          <Field label="Depart after">
+            <input
+              type="time"
+              name="departAfter"
+              defaultValue={initial?.departAfter ?? ""}
+              className={FIELD}
+            />
+          </Field>
+          <Field label="Depart before">
+            <input
+              type="time"
+              name="departBefore"
+              defaultValue={initial?.departBefore ?? ""}
+              className={FIELD}
+            />
+          </Field>
+          <Field label="Arrive after">
+            <input
+              type="time"
+              name="arriveAfter"
+              defaultValue={initial?.arriveAfter ?? ""}
+              className={FIELD}
+            />
+          </Field>
+          <Field label="Arrive by">
+            <input
+              type="time"
+              name="arriveBefore"
+              defaultValue={initial?.arriveBefore ?? ""}
+              className={FIELD}
+            />
+          </Field>
+          <Field label="Max stops" hint="any">
+            <select
+              name="maxStops"
+              defaultValue={initial?.maxStops ?? ""}
+              className={FIELD}
+            >
+              <option value="">any</option>
+              <option value="0">nonstop</option>
+              <option value="1">1</option>
+              <option value="2">2</option>
+            </select>
+          </Field>
+          <Field label="Min seats" hint="passengers">
+            <input
+              type="number"
+              name="minSeats"
+              min={1}
+              max={9}
+              defaultValue={initial?.minSeats ?? 1}
+              className={FIELD}
+            />
+          </Field>
+          <Field label="Pages" hint="1 API call each">
+            <select
+              name="maxPages"
+              defaultValue={initial?.maxPages ?? 1}
+              className={FIELD}
+            >
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3">3</option>
+            </select>
+          </Field>
+        </div>
+
+        <p className="mt-2.5 text-xs text-subtle">
+          Times are local to each airport. A depart-before earlier than
           depart-after wraps past midnight.
         </p>
-      </div>
+      </details>
     </form>
   );
 }

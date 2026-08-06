@@ -1,32 +1,370 @@
 @import "tailwindcss";
 
+/*
+ * Theme is resolved to an explicit data-theme on <html> by a blocking script in
+ * layout.tsx, so this variant covers both the system default and the toggle.
+ * Nothing in the app should use `@media (prefers-color-scheme)` directly — that
+ * would ignore a manual override.
+ */
+@custom-variant dark ([data-theme="dark"] &);
+
+/*
+ * Warm neutrals, not Tailwind's cool grays. The chart palette validated in
+ * HistoryChart is warm (grid #e1e0d9, axis #c3c2b7, muted #898781); a cool UI
+ * around it reads as two designs stapled together.
+ */
 :root {
-  --background: #fafafa;
-  --foreground: #171717;
+  --gray-50: #faf9f7;
+  --gray-100: #f2f1ed;
+  --gray-200: #e1e0d9;
+  --gray-300: #c3c2b7;
+  --gray-400: #a5a49a;
+  --gray-500: #898781;
+  --gray-600: #6b6a64;
+  --gray-700: #4f4e4a;
+  --gray-800: #383835;
+  --gray-900: #2c2c2a;
+  --gray-950: #1a1a19;
+
+  /* Semantic slots. Every component reads these, never the ramp directly. */
+  --surface-page: var(--gray-100);
+  --surface-card: #ffffff;
+  --surface-sunken: var(--gray-50);
+  --surface-inset: var(--gray-100);
+  --line: var(--gray-200);
+  --line-strong: var(--gray-300);
+  --ink: var(--gray-950);
+  --ink-muted: var(--gray-600);
+  --ink-subtle: var(--gray-500);
+
+  --accent: #2a78d6;
+  --accent-ink: #1f5ca6;
+  --accent-soft: #e8f0fb;
+
+  --good: #2f7d4f;
+  --good-soft: #e6f2ea;
+  --warn: #9a6512;
+  --warn-soft: #fbf0dd;
+  --bad: #c0392f;
+  --bad-soft: #fbeae8;
+
+  --shadow-card: 0 1px 2px rgb(26 26 25 / 0.04), 0 1px 3px rgb(26 26 25 / 0.06);
+  --shadow-pop: 0 4px 6px -1px rgb(26 26 25 / 0.08), 0 10px 24px -4px rgb(26 26 25 / 0.12);
+}
+
+[data-theme="dark"] {
+  --surface-page: #0e0e0d;
+  /* #171717 is the surface the chart palette was validated against. Keep it. */
+  --surface-card: #171717;
+  --surface-sunken: #1f1f1e;
+  --surface-inset: #101010;
+  --line: var(--gray-900);
+  --line-strong: var(--gray-800);
+  --ink: #ededeb;
+  --ink-muted: var(--gray-400);
+  --ink-subtle: var(--gray-500);
+
+  --accent: #3987e5;
+  --accent-ink: #8fbdf0;
+  --accent-soft: #14243a;
+
+  --good: #4ca873;
+  --good-soft: #14261b;
+  --warn: #d09a3c;
+  --warn-soft: #2a2113;
+  --bad: #e0685c;
+  --bad-soft: #2d1614;
+
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.4);
+  --shadow-pop: 0 4px 6px -1px rgb(0 0 0 / 0.4), 0 10px 24px -4px rgb(0 0 0 / 0.5);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-page: var(--surface-page);
+  --color-card: var(--surface-card);
+  --color-sunken: var(--surface-sunken);
+  --color-inset: var(--surface-inset);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-ink: var(--ink);
+  --color-muted: var(--ink-muted);
+  --color-subtle: var(--ink-subtle);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-good-soft: var(--good-soft);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-bad: var(--bad);
+  --color-bad-soft: var(--bad-soft);
+
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+
+  --shadow-card: var(--shadow-card);
+  --shadow-pop: var(--shadow-pop);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), system-ui, sans-serif;
+  background: var(--surface-page);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+::selection {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Mileage, times and prices are compared down a column, so they are tabular. */
 .numeric {
-  font-family: var(--font-mono), ui-monospace, monospace;
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
+}
+
+/* Small all-caps section labels. Used for stat captions and table heads. */
+.eyebrow {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-subtle);
+}
+
+/*
+ * Airport codes. Slightly wider tracking so LAX/DCA read as codes rather than
+ * as a word, which matters when they sit inside a sentence of prose.
+ */
+.iata {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+/* ------------------------------------------------------------------ tables */
+
+.data-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.875rem;
+}
+.data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--line);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-subtle);
+}
+.data-table tbody td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+.data-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+.data-table tbody tr:hover td {
+  background: var(--surface-sunken);
+}
+.data-table .align-right {
+  text-align: right;
+}
+
+/* ----------------------------------------------------------- chat markdown */
+
+/*
+ * Claude answers in markdown — tables of flight options, bold miles figures,
+ * bullet lists of tradeoffs. Rendering it as preformatted text threw all of
+ * that away. Tight leading and small type keep a table of six itineraries
+ * readable inside a chat column.
+ */
+.md {
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.md > * + * {
+  margin-top: 0.75rem;
+}
+.md h1,
+.md h2,
+.md h3,
+.md h4 {
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.md h1 {
+  font-size: 1.0625rem;
+}
+.md h2 {
+  font-size: 1rem;
+}
+.md h3,
+.md h4 {
+  font-size: 0.9375rem;
+}
+.md > h1 + *,
+.md > h2 + *,
+.md > h3 + * {
+  margin-top: 0.375rem;
+}
+.md strong {
+  font-weight: 600;
+}
+.md a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.md ul,
+.md ol {
+  padding-left: 1.25rem;
+}
+.md ul {
+  list-style: disc;
+}
+.md ol {
+  list-style: decimal;
+}
+.md li + li {
+  margin-top: 0.25rem;
+}
+.md li::marker {
+  color: var(--ink-subtle);
+}
+.md li > ul,
+.md li > ol {
+  margin-top: 0.25rem;
+}
+.md blockquote {
+  border-left: 2px solid var(--line-strong);
+  padding-left: 0.75rem;
+  color: var(--ink-muted);
+}
+.md code {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.8125em;
+  background: var(--surface-inset);
+  border: 1px solid var(--line);
+  border-radius: 0.25rem;
+  padding: 0.075em 0.3em;
+}
+.md pre {
+  background: var(--surface-inset);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  padding: 0.75rem;
+  overflow-x: auto;
+}
+.md pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+/* Markdown tables are how the model presents flight options — style them as
+   first-class data, matching .data-table, and let wide ones scroll. */
+.md .md-table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+.md table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8125rem;
+}
+.md thead th {
+  background: var(--surface-sunken);
+  border-bottom: 1px solid var(--line);
+  padding: 0.4rem 0.625rem;
+  text-align: left;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-subtle);
+}
+.md tbody td {
+  padding: 0.4rem 0.625rem;
+  border-bottom: 1px solid var(--line);
+  vertical-align: baseline;
+}
+.md tbody tr:last-child td {
+  border-bottom: 0;
+}
+/* Numbers in a model-written table are still numbers: align and tabularise the
+   cells that parse as one, so a miles column compares down the page. */
+.md td.is-numeric,
+.md th.is-numeric {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* --------------------------------------------------------------- utilities */
+
+/* Streaming caret on the assistant turn currently being written. */
+@keyframes caret-blink {
+  0%,
+  45% {
+    opacity: 1;
+  }
+  55%,
+  100% {
+    opacity: 0.15;
+  }
+}
+.caret::after {
+  content: "";
+  display: inline-block;
+  width: 0.45em;
+  height: 1em;
+  margin-left: 0.15em;
+  vertical-align: text-bottom;
+  background: var(--accent);
+  border-radius: 1px;
+  animation: caret-blink 1.1s steps(1, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

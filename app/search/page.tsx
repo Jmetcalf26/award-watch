@@ -1,10 +1,11 @@
 import { CABIN_CLASSES } from "seats-mcp/core";
 
 import { parseSearchParams, runSearch } from "@/lib/search";
+import { Badge, EmptyState, Note, PageHeader } from "@/app/ui/primitives";
 import { ResultsTable } from "./ResultsTable";
 import { SearchForm } from "./SearchForm";
 
-export const metadata = { title: "Search · Award Watch" };
+export const metadata = { title: "Search" };
 
 /**
  * The URL is the search. Reading it in a Server Component keeps results
@@ -15,29 +16,29 @@ export default async function SearchPage(props: PageProps<"/search">) {
   const { query, errors, empty } = parseSearchParams(params);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Search</h1>
-        <p className="mt-1 text-sm text-neutral-500">
-          Award availability across mileage programs. Each page of results costs
-          one API call against a daily quota of roughly 1,000.
-        </p>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        title="Search"
+        lede="Award availability across mileage programs. Each page of results costs one call against a daily quota of roughly 1,000, so the form only searches when you submit it."
+      />
 
       <SearchForm initial={query} cabins={CABIN_CLASSES} />
 
       {errors.length > 0 ? (
-        <ul className="space-y-1 rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-          {errors.map((error) => (
-            <li key={error}>{error}</li>
-          ))}
-        </ul>
+        <Note tone="bad" title="Check the form">
+          <ul className="mt-1 space-y-0.5">
+            {errors.map((error) => (
+              <li key={error}>{error}</li>
+            ))}
+          </ul>
+        </Note>
       ) : null}
 
       {empty ? (
-        <p className="rounded-lg border border-dashed border-neutral-300 p-8 text-center text-sm text-neutral-500 dark:border-neutral-700">
-          Enter a route and date to search.
-        </p>
+        <EmptyState title="Enter a route and date">
+          Results are driven entirely by the URL, so any search you run is
+          shareable and survives the back button.
+        </EmptyState>
       ) : null}
 
       {query ? <Results query={query} /> : null}
@@ -55,65 +56,62 @@ async function Results({
     outcome = await runSearch(query);
   } catch (error) {
     return (
-      <div className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-        <p className="font-medium">Search failed</p>
-        <p className="mt-1">
-          {error instanceof Error ? error.message : "Unknown error"}
-        </p>
-      </div>
+      <Note tone="bad" title="Search failed">
+        {error instanceof Error ? error.message : "Unknown error"}
+      </Note>
     );
   }
 
   const cheapest = outcome.matches[0];
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm text-neutral-500">
-        <span>
-          <strong className="text-neutral-900 dark:text-neutral-100">
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+        <p>
+          <span className="numeric font-semibold">
             {outcome.matches.length}
-          </strong>{" "}
-          of {outcome.considered} itineraries match
-        </span>
-        <span>
-          {outcome.scanned} availability records ·{" "}
-          {outcome.cached ? (
-            <span title="Served from the 15-minute local cache">
-              cached, 0 API calls
-            </span>
-          ) : (
-            `${outcome.apiCalls} API call${outcome.apiCalls === 1 ? "" : "s"}`
-          )}
-        </span>
-        {cheapest ? (
-          <span>
-            cheapest{" "}
-            <strong className="text-neutral-900 dark:text-neutral-100">
-              {cheapest.miles.toLocaleString("en-US")}
-            </strong>{" "}
-            via {cheapest.source}
+          </span>{" "}
+          <span className="text-muted">
+            of {outcome.considered} itineraries match
           </span>
+        </p>
+        {cheapest ? (
+          <p className="text-muted">
+            cheapest{" "}
+            <span className="numeric font-semibold text-ink">
+              {cheapest.miles.toLocaleString("en-US")}
+            </span>{" "}
+            via {cheapest.source}
+          </p>
         ) : null}
+        <div className="ml-auto flex items-center gap-2">
+          <Badge>{outcome.scanned} records scanned</Badge>
+          {outcome.cached ? (
+            <Badge tone="good" title="Served from the 15-minute local cache">
+              cached · 0 API calls
+            </Badge>
+          ) : (
+            <Badge tone="info">
+              {outcome.apiCalls} API call{outcome.apiCalls === 1 ? "" : "s"}
+            </Badge>
+          )}
+        </div>
       </div>
 
       {outcome.warnings.map((warning) => (
-        <p
-          key={warning}
-          className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
-        >
+        <Note key={warning} tone="warn">
           {warning}
-        </p>
+        </Note>
       ))}
 
       <ResultsTable trips={outcome.matches} />
 
-      <p className="text-xs text-neutral-500">
-        Times are local to each airport; <span className="text-amber-600">+1</span>{" "}
-        marks a next-day arrival. A seat count of{" "}
-        <span className="text-neutral-400">?</span> means the program does not
-        publish one — American, for example — so those rows are never hidden by
-        the minimum-seats filter. Ranking covers only the pages fetched, and
-        upstream orders by mileage; raise Pages for wider coverage.
+      <p className="text-xs leading-relaxed text-subtle">
+        Times are local to each airport; <span className="text-warn">+1</span>{" "}
+        marks a next-day arrival. A seat count of <span>?</span> means the
+        program does not publish one — American, for example — so those rows are
+        never hidden by the minimum-seats filter. Ranking covers only the pages
+        fetched, and upstream orders by mileage; raise Pages for wider coverage.
       </p>
     </div>
   );

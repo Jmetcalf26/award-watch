@@ -8,23 +8,31 @@ import {
   recentApiCalls,
   recentChatTurns,
 } from "@/lib/usage";
+import {
+  Badge,
+  EmptyState,
+  PageHeader,
+  SectionTitle,
+  Stat,
+  TableFrame,
+} from "@/app/ui/primitives";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Activity · Award Watch" };
+export const metadata = { title: "Activity" };
 
 function ago(iso: string): string {
   const minutes = Math.round((Date.now() - Date.parse(iso)) / 60_000);
   if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return `${minutes}m ago`;
   const hours = Math.round(minutes / 60);
-  return hours < 24 ? `${hours}h` : `${Math.round(hours / 24)}d`;
+  return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
 }
 
-const SOURCE_STYLE: Record<string, string> = {
-  poll: "text-sky-700 dark:text-sky-400",
-  search: "text-emerald-700 dark:text-emerald-400",
-  chat: "text-violet-700 dark:text-violet-400",
-  manual: "text-neutral-600 dark:text-neutral-400",
+const SOURCE_TONE: Record<string, "info" | "good" | "neutral"> = {
+  poll: "info",
+  search: "good",
+  chat: "neutral",
+  manual: "neutral",
 };
 
 export default function ActivityPage() {
@@ -36,29 +44,42 @@ export default function ActivityPage() {
   const budget = env().POLL_DAILY_BUDGET;
 
   const hitRate =
-    quota.requests > 0 ? Math.round((quota.cacheHits / quota.requests) * 100) : null;
+    quota.requests > 0
+      ? Math.round((quota.cacheHits / quota.requests) * 100)
+      : null;
+  const peak = Math.max(1, ...daily.map((day) => day.calls ?? 0));
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Activity</h1>
-        <p className="mt-1 text-sm text-neutral-500">
-          Everything that reached an upstream API today, tagged by what caused
-          it. Live logs:{" "}
-          <code className="text-xs">
-            journalctl --user -u award-watch-poll -f
-          </code>
-        </p>
-      </div>
+      <PageHeader
+        title="Activity"
+        lede={
+          <>
+            Everything that reached an upstream API, tagged by what caused it.
+            Live logs:{" "}
+            <code className="rounded border border-line bg-inset px-1 py-0.5 text-xs">
+              journalctl --user -u award-watch-poll -f
+            </code>
+          </>
+        }
+      />
 
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat
           label="Seats.aero calls today"
           value={String(quota.total)}
           detail={
-            quota.bySource.length > 0
-              ? quota.bySource.map((s) => `${s.source} ${s.calls}`).join(" · ")
-              : "none yet"
+            quota.bySource.length > 0 ? (
+              <span className="flex flex-wrap gap-1.5">
+                {quota.bySource.map((source) => (
+                  <Badge key={source.source} tone={SOURCE_TONE[source.source]}>
+                    {source.source} {source.calls}
+                  </Badge>
+                ))}
+              </span>
+            ) : (
+              "none yet"
+            )
           }
         />
         <Stat
@@ -69,35 +90,61 @@ export default function ActivityPage() {
         <Stat
           label="Claude spend today"
           value={`$${chat.costUsd.toFixed(2)}`}
+          tone="accent"
           detail={`${chat.turns} turn${chat.turns === 1 ? "" : "s"}`}
         />
       </div>
 
-      <p className="text-xs text-neutral-500">
-        The scheduled budget is {budget} calls/day, but that ceiling only gates
-        polling — interactive searches and chat spend from the same ~1,000/day
-        partner quota and are counted here, not against it.
+      <p className="text-xs leading-relaxed text-subtle">
+        The scheduled budget is {budget} calls/day, but that ceiling gates only
+        polling. Interactive searches and chat draw on the same ~1,000/day
+        partner quota and are counted here rather than capped — deliberately, so
+        a long chat session cannot starve a{" "}
+        <Link href="/" className="underline underline-offset-2">
+          watch
+        </Link>{" "}
+        of its scheduled runs.
       </p>
 
       {daily.length > 0 ? (
         <section>
-          <h2 className="mb-2 text-sm font-semibold">Scheduled polling, last 7 days</h2>
-          <ul className="numeric flex flex-wrap gap-3 text-sm text-neutral-500">
-            {daily.map((day) => (
-              <li key={day.day}>
-                {day.day}: <strong className="text-neutral-900 dark:text-neutral-100">{day.calls ?? 0}</strong>
-              </li>
-            ))}
+          <SectionTitle aside="scheduled polling only">
+            Last 7 days
+          </SectionTitle>
+          <ul className="flex items-end gap-2">
+            {daily.map((day) => {
+              const dayCalls = day.calls ?? 0;
+              return (
+                <li key={day.day} className="flex-1 text-center">
+                  <div className="flex h-16 items-end">
+                    <div
+                      className="w-full rounded-t bg-accent"
+                      style={{
+                        height: `${Math.max(2, (dayCalls / peak) * 100)}%`,
+                      }}
+                      title={`${dayCalls} calls`}
+                    />
+                  </div>
+                  <p className="numeric mt-1 text-xs font-medium">{dayCalls}</p>
+                  <p className="numeric text-[0.6875rem] text-subtle">
+                    {day.day.slice(5)}
+                  </p>
+                </li>
+              );
+            })}
           </ul>
         </section>
       ) : null}
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold">Chat turns</h2>
+        <SectionTitle>Chat turns</SectionTitle>
         {turns.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-neutral-300 p-6 text-center text-sm text-neutral-500 dark:border-neutral-700">
-            No chat turns recorded. <Link href="/chat" className="underline">Ask something</Link>.
-          </p>
+          <EmptyState title="No chat turns recorded">
+            <Link href="/chat" className="underline underline-offset-2">
+              Ask something
+            </Link>{" "}
+            and the tokens, cost and tool calls land here.
+          </EmptyState>
         ) : (
           <ul className="space-y-2">
             {turns.map((turn) => {
@@ -105,38 +152,69 @@ export default function ActivityPage() {
               return (
                 <li
                   key={turn.id}
-                  className="rounded-lg border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-900"
+                  className="rounded-xl border border-line bg-card p-3.5 shadow-card"
                 >
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                     <p className="text-sm font-medium">{turn.question}</p>
-                    <p className="numeric text-xs text-neutral-500">
-                      {ago(turn.started_at)} ago
+                    <p className="numeric text-xs text-subtle">
+                      {ago(turn.started_at)}
                     </p>
                   </div>
-                  <p className="numeric mt-1 text-xs text-neutral-500">
-                    ${turn.cost_usd.toFixed(4)} · {turn.input_tokens.toLocaleString("en-US")} in
-                    {turn.cache_read_tokens > 0
-                      ? ` (${turn.cache_read_tokens.toLocaleString("en-US")} cached)`
-                      : ""}
-                    {" / "}
-                    {turn.output_tokens.toLocaleString("en-US")} out ·{" "}
-                    {turn.iterations} step{turn.iterations === 1 ? "" : "s"} ·{" "}
-                    {turn.api_calls} seats.aero call{turn.api_calls === 1 ? "" : "s"} ·{" "}
-                    {turn.duration_ms === null ? "—" : `${(turn.duration_ms / 1000).toFixed(1)}s`}
-                    {turn.status !== "ok" ? (
-                      <span className="ml-2 text-red-600 dark:text-red-400">{turn.status}</span>
-                    ) : null}
-                  </p>
+
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                    <Badge tone={turn.status === "ok" ? "good" : "bad"}>
+                      {turn.status}
+                    </Badge>
+                    <Badge tone="info">${turn.cost_usd.toFixed(4)}</Badge>
+                    <Badge>
+                      {turn.input_tokens.toLocaleString("en-US")} in
+                      {turn.cache_read_tokens > 0
+                        ? ` (${turn.cache_read_tokens.toLocaleString("en-US")} cached)`
+                        : ""}
+                    </Badge>
+                    <Badge>
+                      {turn.output_tokens.toLocaleString("en-US")} out
+                    </Badge>
+                    <Badge>
+                      {turn.iterations} step{turn.iterations === 1 ? "" : "s"}
+                    </Badge>
+                    <Badge>
+                      {turn.api_calls} seats.aero call
+                      {turn.api_calls === 1 ? "" : "s"}
+                    </Badge>
+                    <Badge>
+                      {turn.duration_ms === null
+                        ? "—"
+                        : `${(turn.duration_ms / 1000).toFixed(1)}s`}
+                    </Badge>
+                  </div>
+
                   {tools.length > 0 ? (
-                    <p className="mt-1 text-xs text-neutral-500">tools: {tools.join(" · ")}</p>
+                    <p className="mt-2 text-xs text-muted">
+                      tools: {tools.join(" · ")}
+                    </p>
                   ) : null}
                   {turn.error ? (
-                    <p className="mt-1 text-xs text-red-600 dark:text-red-400">{turn.error}</p>
+                    <p className="mt-1 text-xs text-bad">{turn.error}</p>
                   ) : null}
                   {turn.reply ? (
-                    <details className="mt-1">
-                      <summary className="cursor-pointer text-xs text-neutral-500">reply</summary>
-                      <pre className="mt-1 overflow-x-auto rounded bg-neutral-100 p-2 text-xs whitespace-pre-wrap dark:bg-neutral-950">
+                    <details className="group mt-2">
+                      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-xs text-subtle transition-colors hover:text-ink">
+                        <svg
+                          viewBox="0 0 24 24"
+                          className="size-3.5 transition-transform group-open:rotate-90"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={2}
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="m9 6 6 6-6 6" />
+                        </svg>
+                        Reply
+                      </summary>
+                      <pre className="mt-2 overflow-x-auto rounded-lg border border-line bg-inset p-3 text-xs whitespace-pre-wrap">
                         {turn.reply}
                       </pre>
                     </details>
@@ -149,77 +227,63 @@ export default function ActivityPage() {
       </section>
 
       <section>
-        <h2 className="mb-2 text-sm font-semibold">Upstream calls</h2>
+        <SectionTitle aside={`${calls.length} most recent`}>
+          Upstream calls
+        </SectionTitle>
         {calls.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-neutral-300 p-6 text-center text-sm text-neutral-500 dark:border-neutral-700">
-            Nothing recorded yet.
-          </p>
+          <EmptyState title="Nothing recorded yet">
+            Every call the app makes passes through one chokepoint, so this
+            table is the whole picture once anything runs.
+          </EmptyState>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-neutral-200 dark:border-neutral-800">
-            <table className="w-full border-collapse text-sm">
-              <thead className="bg-neutral-100 text-left dark:bg-neutral-900">
+          <TableFrame>
+            <table className="data-table">
+              <thead>
                 <tr>
-                  <th className="px-3 py-2 font-medium text-neutral-500">When</th>
-                  <th className="px-3 py-2 font-medium text-neutral-500">Source</th>
-                  <th className="px-3 py-2 font-medium text-neutral-500">Route</th>
-                  <th className="px-3 py-2 font-medium text-neutral-500">Kind</th>
-                  <th className="px-3 py-2 text-right font-medium text-neutral-500">Calls</th>
-                  <th className="px-3 py-2 text-right font-medium text-neutral-500">Scanned</th>
-                  <th className="px-3 py-2 text-right font-medium text-neutral-500">Time</th>
+                  <th>When</th>
+                  <th>Source</th>
+                  <th>Route</th>
+                  <th>Kind</th>
+                  <th className="align-right">Calls</th>
+                  <th className="align-right">Scanned</th>
+                  <th className="align-right">Time</th>
                 </tr>
               </thead>
               <tbody>
                 {calls.map((call, index) => (
-                  <tr
-                    key={`${call.occurred_at}-${index}`}
-                    className="border-t border-neutral-200 dark:border-neutral-800"
-                  >
-                    <td className="numeric px-3 py-2 whitespace-nowrap text-neutral-500">
-                      {ago(call.occurred_at)} ago
+                  <tr key={`${call.occurred_at}-${index}`}>
+                    <td className="numeric whitespace-nowrap text-muted">
+                      {ago(call.occurred_at)}
                     </td>
-                    <td className={`px-3 py-2 ${SOURCE_STYLE[call.source] ?? ""}`}>
-                      {call.source}
+                    <td>
+                      <Badge tone={SOURCE_TONE[call.source]}>
+                        {call.source}
+                      </Badge>
                     </td>
-                    <td className="numeric px-3 py-2 whitespace-nowrap">{call.route ?? "—"}</td>
-                    <td className="px-3 py-2 text-neutral-500">{call.kind}</td>
-                    <td className="numeric px-3 py-2 text-right">
+                    <td className="iata whitespace-nowrap">
+                      {call.route ?? "—"}
+                    </td>
+                    <td className="text-muted">{call.kind}</td>
+                    <td className="numeric align-right">
                       {call.cache_hit ? (
-                        <span className="text-emerald-700 dark:text-emerald-500">cached</span>
+                        <span className="text-good">cached</span>
                       ) : (
                         call.calls
                       )}
                     </td>
-                    <td className="numeric px-3 py-2 text-right text-neutral-500">
+                    <td className="numeric align-right text-muted">
                       {call.scanned ?? "—"}
                     </td>
-                    <td className="numeric px-3 py-2 text-right text-neutral-500">
+                    <td className="numeric align-right text-muted">
                       {call.duration_ms === null ? "—" : `${call.duration_ms}ms`}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableFrame>
         )}
       </section>
-    </div>
-  );
-}
-
-function Stat({
-  label,
-  value,
-  detail,
-}: {
-  label: string;
-  value: string;
-  detail: string;
-}) {
-  return (
-    <div className="rounded-lg border border-neutral-200 bg-white p-4 dark:border-neutral-800 dark:bg-neutral-900">
-      <p className="text-xs text-neutral-500">{label}</p>
-      <p className="numeric mt-1 text-2xl font-semibold">{value}</p>
-      <p className="mt-1 text-xs text-neutral-500">{detail}</p>
     </div>
   );
 }

@@ -7,17 +7,16 @@ import {
   retryAlertAction,
   sendTestEmailAction,
 } from "@/app/actions/alerts";
-
-const BUTTON =
-  "rounded-md border border-neutral-300 px-3 py-1.5 text-sm disabled:opacity-50 " +
-  "hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-800";
+import { Button } from "@/app/ui/primitives";
 
 export function AlertActions({ pendingCount }: { pendingCount: number }) {
   const [pending, startTransition] = useTransition();
   const [message, setMessage] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
 
-  function run(action: () => Promise<{ success: boolean; message?: string; error?: string }>) {
+  function run(
+    action: () => Promise<{ success: boolean; message?: string; error?: string }>
+  ) {
     startTransition(async () => {
       setMessage(null);
       const result = await action();
@@ -28,31 +27,23 @@ export function AlertActions({ pendingCount }: { pendingCount: number }) {
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        className={BUTTON}
-        disabled={pending}
-        onClick={() => run(sendTestEmailAction)}
-      >
-        Send test email
-      </button>
+      {message ? (
+        <span className={`text-xs ${failed ? "text-bad" : "text-good"}`}>
+          {message}
+        </span>
+      ) : null}
       {pendingCount > 0 ? (
-        <button
-          type="button"
-          className={BUTTON}
+        <Button
+          variant="primary"
           disabled={pending}
           onClick={() => run(drainOutboxAction)}
         >
           Send {pendingCount} pending
-        </button>
+        </Button>
       ) : null}
-      {message ? (
-        <span
-          className={`text-sm ${failed ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-500"}`}
-        >
-          {message}
-        </span>
-      ) : null}
+      <Button disabled={pending} onClick={() => run(sendTestEmailAction)}>
+        Send test email
+      </Button>
     </div>
   );
 }
@@ -63,7 +54,7 @@ export function RetryButton({ id }: { id: number }) {
   return (
     <button
       type="button"
-      className="text-xs underline disabled:opacity-50"
+      className="text-xs text-accent-ink underline underline-offset-2 disabled:opacity-50"
       disabled={pending}
       onClick={() => startTransition(async () => void (await retryAlertAction(id)))}
     >

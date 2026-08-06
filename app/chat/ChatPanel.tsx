@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import { createWatchFromProposal } from "@/app/actions/watches";
+import { Markdown } from "@/app/ui/Markdown";
+import { Badge, Button, Note, Route } from "@/app/ui/primitives";
 
 interface WatchProposal {
   name: string;
@@ -45,10 +47,59 @@ const TOOL_LABELS: Record<string, string> = {
 };
 
 const SUGGESTIONS = [
-  "Cheapest way to get from LAX to DCA in late November for 2 people",
-  "Compare programs for LAX to DCA on 2026-11-22 in economy",
-  "Is 37,500 miles worth it if the cash fare is $218 each?",
+  {
+    title: "Find the cheapest way home",
+    prompt:
+      "Cheapest way to get from LAX to DCA in late November for 2 people",
+  },
+  {
+    title: "Compare mileage programs",
+    prompt: "Compare programs for LAX to DCA on 2026-11-22 in economy",
+  },
+  {
+    title: "Is this redemption worth it?",
+    prompt: "Is 37,500 miles worth it if the cash fare is $218 each?",
+  },
 ];
+
+const MAX_BUDGET = 10;
+
+// ------------------------------------------------------------------ pieces
+
+function ToolTrail({ tools, live }: { tools: string[]; live: boolean }) {
+  if (tools.length === 0) return null;
+  return (
+    <ul className="mb-2 flex flex-wrap items-center gap-1.5">
+      {tools.map((tool, index) => {
+        const running = live && index === tools.length - 1;
+        return (
+          <li
+            key={`${tool}-${index}`}
+            className="inline-flex items-center gap-1.5 rounded-md border border-line bg-sunken px-2 py-1 text-xs text-muted"
+          >
+            {running ? (
+              <span className="size-1.5 animate-pulse rounded-full bg-accent" />
+            ) : (
+              <svg
+                viewBox="0 0 24 24"
+                className="size-3 text-good"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={3}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m5 13 4 4L19 7" />
+              </svg>
+            )}
+            {TOOL_LABELS[tool] ?? tool}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 function ProposalCard({ proposal }: { proposal: WatchProposal }) {
   const [pending, startTransition] = useTransition();
@@ -57,59 +108,102 @@ function ProposalCard({ proposal }: { proposal: WatchProposal }) {
 
   if (state === "created") {
     return (
-      <p className="mt-2 rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
-        Watch created. {message}
-      </p>
+      <div className="mt-3">
+        <Note tone="info">
+          <span className="text-good">Watch created.</span> {message}
+        </Note>
+      </div>
     );
   }
 
-  return (
-    <div className="mt-2 rounded-lg border border-neutral-300 bg-neutral-50 p-3 dark:border-neutral-700 dark:bg-neutral-950">
-      <p className="text-sm font-medium">Create this watch?</p>
-      <p className="numeric mt-1 text-xs text-neutral-500">
-        {proposal.origin} → {proposal.destination} · {proposal.startDate}
-        {proposal.endDate !== proposal.startDate ? `..${proposal.endDate}` : ""} ·{" "}
-        {proposal.cabin} · {proposal.passengers} pax
-        {proposal.departAfter || proposal.departBefore
-          ? ` · depart ${proposal.departAfter ?? "00:00"}-${proposal.departBefore ?? "23:59"}`
-          : ""}
-        {proposal.alertThresholdMiles
-          ? ` · alert below ${proposal.alertThresholdMiles.toLocaleString("en-US")} mi`
-          : ""}
-      </p>
-      <p className="mt-1 text-xs text-neutral-500">{proposal.rationale}</p>
+  const window_ =
+    proposal.departAfter || proposal.departBefore
+      ? `depart ${proposal.departAfter ?? "00:00"}–${proposal.departBefore ?? "23:59"}`
+      : null;
 
-      <div className="mt-2 flex items-center gap-2">
-        <button
-          type="button"
-          disabled={pending}
-          className="rounded-md bg-neutral-900 px-3 py-1 text-sm font-medium text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
-          onClick={() =>
-            startTransition(async () => {
-              const result = await createWatchFromProposal(proposal);
-              if (result.success) {
-                setState("created");
-                setMessage(result.message ?? "");
-              } else {
-                setState("failed");
-                setMessage(result.error ?? "Could not create the watch.");
-              }
-            })
-          }
+  return (
+    <div className="mt-3 overflow-hidden rounded-xl border border-accent-soft bg-card shadow-card">
+      <div className="flex items-center gap-2 border-b border-line bg-accent-soft px-3.5 py-2">
+        <svg
+          viewBox="0 0 24 24"
+          className="size-4 text-accent-ink"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
         >
-          {pending ? "Creating…" : "Create watch"}
-        </button>
-        {state === "failed" ? (
-          <span className="text-xs text-red-600 dark:text-red-400">{message}</span>
-        ) : (
-          <span className="text-xs text-neutral-500">
-            Nothing is saved until you click.
+          <path d="M12 8v4l2.5 2.5M12 21a9 9 0 1 1 0-18 9 9 0 0 1 0 18Z" />
+        </svg>
+        <p className="text-sm font-medium text-accent-ink">
+          Create this watch?
+        </p>
+      </div>
+
+      <div className="px-3.5 py-3">
+        <p className="text-sm font-medium">{proposal.name}</p>
+
+        <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Route from={proposal.origin} to={proposal.destination} size="sm" />
+          <span className="numeric text-xs text-muted">
+            {proposal.startDate}
+            {proposal.endDate !== proposal.startDate
+              ? ` – ${proposal.endDate}`
+              : ""}
           </span>
-        )}
+          <Badge>{proposal.cabin}</Badge>
+          <Badge>
+            {proposal.passengers} pax
+          </Badge>
+          {window_ ? <Badge>{window_}</Badge> : null}
+          {proposal.maxStops === 0 ? <Badge tone="good">nonstop</Badge> : null}
+          {proposal.alertThresholdMiles ? (
+            <Badge tone="info">
+              alert below{" "}
+              {proposal.alertThresholdMiles.toLocaleString("en-US")} mi
+            </Badge>
+          ) : null}
+        </div>
+
+        <p className="mt-2 text-xs leading-relaxed text-muted">
+          {proposal.rationale}
+        </p>
+
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              startTransition(async () => {
+                const result = await createWatchFromProposal(proposal);
+                if (result.success) {
+                  setState("created");
+                  setMessage(result.message ?? "");
+                } else {
+                  setState("failed");
+                  setMessage(result.error ?? "Could not create the watch.");
+                }
+              })
+            }
+          >
+            {pending ? "Creating…" : "Create watch"}
+          </Button>
+          {state === "failed" ? (
+            <span className="text-xs text-bad">{message}</span>
+          ) : (
+            <span className="text-xs text-subtle">
+              Nothing is saved until you click.
+            </span>
+          )}
+        </div>
       </div>
     </div>
   );
 }
+
+// ------------------------------------------------------------------- panel
 
 export function ChatPanel({ configured }: { configured: boolean }) {
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -117,10 +211,20 @@ export function ChatPanel({ configured }: { configured: boolean }) {
   const [busy, setBusy] = useState(false);
   const [budget, setBudget] = useState<number | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const boxRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [turns, busy]);
+
+  // Grow the composer with its content instead of scrolling a one-line box.
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box) return;
+    box.style.height = "0px";
+    box.style.height = `${Math.min(box.scrollHeight, 180)}px`;
+  }, [input]);
 
   async function send(text: string) {
     const question = text.trim();
@@ -130,6 +234,9 @@ export function ChatPanel({ configured }: { configured: boolean }) {
     setTurns([...history, { role: "assistant", content: "", tools: [] }]);
     setInput("");
     setBusy(true);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     // Mutate the last turn in place as events arrive.
     const patch = (fn: (turn: Turn) => Turn) =>
@@ -141,6 +248,7 @@ export function ChatPanel({ configured }: { configured: boolean }) {
       const response = await fetch("/api/chat", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           messages: history.map((t) => ({ role: t.role, content: t.content })),
         }),
@@ -195,112 +303,186 @@ export function ChatPanel({ configured }: { configured: boolean }) {
         }
       }
     } catch (error) {
-      patch((turn) => ({
-        ...turn,
-        error: error instanceof Error ? error.message : "Request failed.",
-      }));
+      // An abort is the user's own doing, not a failure to report.
+      if (!controller.signal.aborted) {
+        patch((turn) => ({
+          ...turn,
+          error: error instanceof Error ? error.message : "Request failed.",
+        }));
+      }
     } finally {
+      abortRef.current = null;
       setBusy(false);
     }
   }
 
-  return (
-    <div className="space-y-4">
-      {!configured ? (
-        <p className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-          Chat is not configured. Set <code>ANTHROPIC_API_KEY</code> in{" "}
-          <code>~/.config/award-watch/env</code> — get a key at
-          console.anthropic.com.
-        </p>
-      ) : null}
+  const spent = budget === null ? 0 : MAX_BUDGET - budget;
 
-      {turns.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-neutral-300 p-6 dark:border-neutral-700">
-          <p className="text-sm text-neutral-500">
-            Ask in plain language. Try:
-          </p>
-          <ul className="mt-2 space-y-1">
-            {SUGGESTIONS.map((s) => (
-              <li key={s}>
-                <button
-                  type="button"
-                  disabled={!configured}
-                  onClick={() => send(s)}
-                  className="text-left text-sm text-neutral-700 underline underline-offset-2 hover:text-neutral-900 disabled:opacity-50 dark:text-neutral-300 dark:hover:text-neutral-100"
-                >
-                  {s}
-                </button>
-              </li>
-            ))}
-          </ul>
+  return (
+    <div className="flex min-h-[calc(100vh-16rem)] flex-col">
+      {!configured ? (
+        <div className="mb-4">
+          <Note tone="warn" title="Chat is not configured">
+            Set <code>ANTHROPIC_API_KEY</code> in{" "}
+            <code>~/.config/award-watch/env</code> — get a key at
+            console.anthropic.com.
+          </Note>
         </div>
       ) : null}
 
-      <ul className="space-y-4">
-        {turns.map((turn, index) => (
-          <li key={index}>
-            {turn.role === "user" ? (
-              <p className="ml-auto w-fit max-w-2xl rounded-lg bg-neutral-900 px-3 py-2 text-sm text-white dark:bg-neutral-100 dark:text-neutral-900">
-                {turn.content}
-              </p>
-            ) : (
-              <div className="max-w-3xl">
-                {turn.tools && turn.tools.length > 0 ? (
-                  <p className="mb-1 text-xs text-neutral-500">
-                    {turn.tools.map((t) => TOOL_LABELS[t] ?? t).join(" · ")}
-                  </p>
-                ) : null}
+      <div className="flex-1">
+        {turns.length === 0 ? (
+          <div>
+            <p className="text-sm text-muted">
+              Ask in plain language. Claude searches live award availability,
+              compares programs, and can draft a watch for you to confirm.
+            </p>
+            <ul className="mt-3 grid gap-2 sm:grid-cols-3">
+              {SUGGESTIONS.map((suggestion) => (
+                <li key={suggestion.title}>
+                  <button
+                    type="button"
+                    disabled={!configured}
+                    onClick={() => send(suggestion.prompt)}
+                    className="h-full w-full rounded-xl border border-line bg-card p-3.5 text-left shadow-card transition-colors hover:border-line-strong hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <p className="text-sm font-medium">{suggestion.title}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-muted">
+                      {suggestion.prompt}
+                    </p>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <ul className="space-y-5">
+            {turns.map((turn, index) => {
+              const last = index === turns.length - 1;
+              return (
+                <li key={index}>
+                  {turn.role === "user" ? (
+                    <div className="flex justify-end">
+                      <p className="w-fit max-w-xl rounded-2xl rounded-br-md bg-ink px-3.5 py-2 text-sm whitespace-pre-wrap text-page">
+                        {turn.content}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="max-w-3xl">
+                      <ToolTrail
+                        tools={turn.tools ?? []}
+                        live={busy && last && !turn.content}
+                      />
 
-                {turn.content ? (
-                  <div className="text-sm whitespace-pre-wrap">{turn.content}</div>
-                ) : busy && index === turns.length - 1 && !turn.error ? (
-                  <p className="text-sm text-neutral-500">Thinking…</p>
-                ) : null}
+                      {turn.content ? (
+                        <>
+                          <Markdown>{turn.content}</Markdown>
+                          {busy && last ? (
+                            <span className="caret -mt-4 block" aria-hidden="true" />
+                          ) : null}
+                        </>
+                      ) : busy && last && !turn.error ? (
+                        <p className="text-sm text-muted">
+                          <span className="caret">Thinking</span>
+                        </p>
+                      ) : null}
 
-                {turn.proposals?.map((proposal, i) => (
-                  <ProposalCard key={i} proposal={proposal} />
-                ))}
+                      {turn.proposals?.map((proposal, i) => (
+                        <ProposalCard key={i} proposal={proposal} />
+                      ))}
 
-                {turn.error ? (
-                  <p className="mt-2 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-                    {turn.error}
-                  </p>
-                ) : null}
-              </div>
-            )}
-          </li>
-        ))}
-      </ul>
-      <div ref={endRef} />
+                      {turn.error ? (
+                        <div className="mt-3">
+                          <Note tone="bad">{turn.error}</Note>
+                        </div>
+                      ) : null}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        <div ref={endRef} />
+      </div>
 
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void send(input);
-        }}
-        className="sticky bottom-4 flex gap-2 rounded-lg border border-neutral-200 bg-white p-2 dark:border-neutral-800 dark:bg-neutral-900"
-      >
-        <input
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          disabled={!configured || busy}
-          placeholder="Ask about a route, a date range, or whether a redemption is worth it…"
-          className="flex-1 bg-transparent px-2 py-1.5 text-sm focus:outline-none disabled:opacity-50"
-        />
-        <button
-          type="submit"
-          disabled={!configured || busy || !input.trim()}
-          className="rounded-md bg-neutral-900 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-50 dark:bg-neutral-100 dark:text-neutral-900"
+      <div className="sticky bottom-4 mt-6">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void send(input);
+          }}
+          className="rounded-2xl border border-line bg-card p-2 shadow-pop"
         >
-          {busy ? "…" : "Send"}
-        </button>
-      </form>
+          <div className="flex items-end gap-2">
+            <textarea
+              ref={boxRef}
+              rows={1}
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => {
+                // Enter sends; Shift+Enter is a newline. Anything longer than a
+                // sentence is rare here, so sending is the common case.
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  void send(input);
+                }
+              }}
+              disabled={!configured}
+              placeholder="Ask about a route, a date range, or whether a redemption is worth it…"
+              className="max-h-45 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm leading-relaxed placeholder:text-subtle focus:outline-none disabled:opacity-50"
+            />
+            {busy ? (
+              <Button
+                variant="secondary"
+                onClick={() => abortRef.current?.abort()}
+                title="Stop generating"
+              >
+                <span className="size-2.5 rounded-[2px] bg-bad" />
+                Stop
+              </Button>
+            ) : (
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!configured || !input.trim()}
+              >
+                Send
+              </Button>
+            )}
+          </div>
+        </form>
 
-      <p className="text-xs text-neutral-500">
-        {budget === null
-          ? "Each conversation may spend up to 10 Seats.aero API calls."
-          : `${budget} of 10 Seats.aero API calls left in this conversation. Reload the page to reset.`}
-      </p>
+        <div className="mt-2 flex items-center justify-between gap-4 px-1 text-xs text-subtle">
+          <p>
+            <kbd className="rounded border border-line bg-sunken px-1">Enter</kbd>{" "}
+            to send ·{" "}
+            <kbd className="rounded border border-line bg-sunken px-1">
+              Shift
+            </kbd>
+            +
+            <kbd className="rounded border border-line bg-sunken px-1">
+              Enter
+            </kbd>{" "}
+            for a new line
+          </p>
+          <p className="flex items-center gap-2">
+            <span className="numeric">
+              {budget === null ? MAX_BUDGET : budget}/{MAX_BUDGET}
+            </span>
+            <span className="hidden sm:inline">API calls left</span>
+            <span
+              className="flex h-1.5 w-16 overflow-hidden rounded-full bg-inset"
+              aria-hidden="true"
+            >
+              <span
+                className="h-full rounded-full bg-accent transition-[width]"
+                style={{ width: `${100 - (spent / MAX_BUDGET) * 100}%` }}
+              />
+            </span>
+          </p>
+        </div>
+      </div>
     </div>
   );
 }

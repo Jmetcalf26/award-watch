@@ -22,6 +22,8 @@
     "nodemailer": "^9.0.4",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "seats-mcp": "file:../seats.aero-mcp-server",
     "zod": "^4.4.3"
   },

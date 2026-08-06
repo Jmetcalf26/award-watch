@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
+
+import { ButtonLink } from "./ui/primitives";
+import { Nav, THEME_SCRIPT, ThemeToggle } from "./ui/shell";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -14,47 +17,80 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Award Watch",
+  title: {
+    default: "Award Watch",
+    template: "%s · Award Watch",
+  },
   description: "Award flight search, watches, and price history",
 };
-
-const NAV = [
-  { href: "/", label: "Dashboard" },
-  { href: "/chat", label: "Ask" },
-  { href: "/search", label: "Search" },
-  { href: "/alerts", label: "Alerts" },
-  { href: "/activity", label: "Activity" },
-];
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      // suppressHydrationWarning: the inline script below sets data-theme
+      // before React hydrates, so the server markup will not match here.
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col">
-        <header className="border-b border-neutral-200 dark:border-neutral-800">
-          <div className="mx-auto flex w-full max-w-7xl items-center gap-6 px-6 py-3">
-            <Link href="/" className="font-semibold tracking-tight">
-              Award Watch
+        <header className="sticky top-0 z-30 border-b border-line bg-page/85 backdrop-blur-md">
+          <div className="mx-auto flex w-full max-w-7xl items-center gap-4 px-5 py-2.5">
+            <Link
+              href="/"
+              className="flex shrink-0 items-center gap-2 font-semibold tracking-tight"
+            >
+              <Mark />
+              <span className="hidden sm:inline">Award Watch</span>
             </Link>
-            <nav className="flex gap-4 text-sm">
-              {NAV.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className="text-neutral-500 transition-colors hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100"
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </nav>
+
+            <div className="mx-auto">
+              <Nav />
+            </div>
+
+            <div className="flex shrink-0 items-center gap-2">
+              <ButtonLink href="/watches/new" variant="primary" size="sm">
+                New watch
+              </ButtonLink>
+              <ThemeToggle />
+            </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-7xl flex-1 px-6 py-8">
+
+        <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-8">
           {children}
         </main>
+
+        <footer className="border-t border-line">
+          <div className="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-2 px-5 py-4 text-xs text-subtle">
+            <p>
+              Award data from seats.aero. Times shown are local to each airport.
+            </p>
+            <p>Single user, localhost only.</p>
+          </div>
+        </footer>
       </body>
     </html>
+  );
+}
+
+/** Wordmark glyph: a step in a price line, which is what this app records. */
+function Mark() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-5 text-accent"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M3 17h5V9h5V5h8" />
+    </svg>
   );
 }
