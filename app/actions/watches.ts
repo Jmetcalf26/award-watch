@@ -158,3 +158,93 @@ export async function runWatchNowAction(id: number): Promise<ActionResult> {
     ? { success: true }
     : { success: false, error: outcome.error };
 }
+
+export interface WatchProposalInput {
+  name: string;
+  origin: string;
+  destination: string;
+  startDate: string;
+  endDate: string;
+  cabin: string;
+  passengers: number;
+  maxStops?: number;
+  departAfter?: string;
+  departBefore?: string;
+  arriveBefore?: string;
+  alertThresholdMiles?: number;
+}
+
+/**
+ * Commits a watch the chat assistant proposed. The assistant never writes
+ * directly — it raises a proposal and the user clicks through to here, so a
+ * mis-parsed date or an unintended recurring quota cost is caught first.
+ *
+ * Validation is re-run here rather than trusted from the model.
+ */
+export async function createWatchFromProposal(
+  proposal: WatchProposalInput
+): Promise<ActionResult & { message?: string }> {
+  const origin = proposal.origin?.toUpperCase() ?? "";
+  const destination = proposal.destination?.toUpperCase() ?? "";
+  const endDate = proposal.endDate || proposal.startDate;
+
+  if (!AIRPORTS.test(origin) || !AIRPORTS.test(destination)) {
+    return { success: false, error: "Origin and destination must be 3-letter airport codes." };
+  }
+  if (!DATE.test(proposal.startDate) || !DATE.test(endDate)) {
+    return { success: false, error: "Dates must be YYYY-MM-DD." };
+  }
+  if (endDate < proposal.startDate) {
+    return { success: false, error: "End date is before the start date." };
+  }
+  if (!(CABIN_CLASSES as readonly string[]).includes(proposal.cabin)) {
+    return { success: false, error: `Unknown cabin "${proposal.cabin}".` };
+  }
+  for (const value of [proposal.departAfter, proposal.departBefore, proposal.arriveBefore]) {
+    if (value && !TIME.test(value)) {
+      return { success: false, error: "Times must be 24-hour HH:MM." };
+    }
+  }
+  const passengers = Number(proposal.passengers) || 1;
+  if (!Number.isInteger(passengers) || passengers < 1 || passengers > 9) {
+    return { success: false, error: "Passengers must be between 1 and 9." };
+  }
+
+  let id: number;
+  try {
+    id = insertWatch({
+      name: proposal.name?.slice(0, 60) || `${origin} to ${destination}`,
+      origin,
+      destination,
+      start_date: proposal.startDate,
+      end_date: endDate,
+      cabin: proposal.cabin,
+      passengers,
+      max_stops: proposal.maxStops ?? null,
+      depart_after: proposal.departAfter ?? null,
+      depart_before: proposal.departBefore ?? null,
+      arrive_after: null,
+      arrive_before: proposal.arriveBefore ?? null,
+      sources: null,
+      carriers: null,
+      max_pages: 1,
+      alert_on_new: 1,
+      alert_drop_pct: 0.05,
+      alert_threshold_miles: proposal.alertThresholdMiles ?? null,
+      alert_cooldown_minutes: 180,
+      poll_interval_minutes: 360,
+      enabled: 1,
+    });
+  } catch (error) {
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : "Could not save the watch.",
+    };
+  }
+
+  revalidatePath("/");
+  return {
+    success: true,
+    message: `Watch #${id} checks every 6 hours — 4 API calls a day.`,
+  };
+}

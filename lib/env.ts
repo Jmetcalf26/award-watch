@@ -18,6 +18,9 @@ const schema = z.object({
   /** Scheduled API calls allowed per day. 0 pauses all scheduled polling. */
   POLL_DAILY_BUDGET: z.coerce.number().int().nonnegative().default(400),
 
+  // Optional: enables the chat assistant. isChatConfigured() gates its use.
+  ANTHROPIC_API_KEY: z.string().optional(),
+
   // Mail is validated loosely on purpose: the app must still boot before SMTP
   // is configured. isMailConfigured() gates actual sending.
   SMTP_HOST: z.string().optional(),
