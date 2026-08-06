@@ -138,6 +138,31 @@ export interface AgentContext {
   proposals: WatchProposal[];
   /** Tool activity, for the progress indicator. */
   onToolStart?: (name: string) => void;
+  /**
+   * Every tool result, verbatim. Accumulated into the haystack the
+   * fabrication detector checks the reply against — without it there is no
+   * record of what the model was actually shown.
+   */
+  onToolResult?: (name: string, text: string) => void;
+}
+
+/**
+ * Wraps a tool so its result is recorded before it reaches the model.
+ * Applied centrally rather than per tool, so a tool added later cannot
+ * silently escape the record.
+ */
+function observed<T extends { name: string; run: (...args: never[]) => unknown }>(
+  ctx: AgentContext,
+  tool: T
+): T {
+  const inner = tool.run.bind(tool) as (...args: unknown[]) => Promise<string>;
+  // Patched in place so the SDK's runnable-tool type survives intact.
+  (tool as unknown as { run: unknown }).run = async (...args: unknown[]) => {
+    const text = await inner(...args);
+    ctx.onToolResult?.(tool.name, text);
+    return text;
+  };
+  return tool;
 }
 
 const airports = z
@@ -590,5 +615,5 @@ export function buildTools(ctx: AgentContext) {
     valueAward,
     listWatchesTool,
     proposeWatch,
-  ];
+  ].map((tool) => observed(ctx, tool));
 }

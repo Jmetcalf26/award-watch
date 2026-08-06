@@ -99,6 +99,33 @@ It imports `seats-mcp/core` in-process rather than speaking MCP over stdio, so
 chat searches share the 15-minute cache and the quota accounting with `/search`
 and the poller.
 
+### Never inventing flights
+
+The assistant once produced a table of flight numbers, times and prices for a
+question it had no data for. The cause was a tool defect, not a model defect:
+`tripLine` rendered no route, so a search across twelve destinations returned
+880 rows that could not be attributed to any city, and the gap got filled.
+Four layers now stand against it, in descending order of how much work they do:
+
+1. **Attribution.** Every rendered row carries its route (`DCA-MCO`, or
+   `???-MCO` when upstream supplied no endpoint). This is the only layer that
+   addresses a *real* flight number attached to the *wrong* city.
+2. **Output shape.** `explore_destinations` works on availability records, which
+   carry no flight numbers and no times. A discovery result contains nothing to
+   copy, and says so.
+3. **Prompt.** Every flight number, time, mileage figure and tax amount must
+   appear in a tool result. Crucially it also says a discovery answer *may* be a
+   ranked list of cities with no flight detail — the original fabrication
+   happened because a bare city ranking felt like a non-answer.
+4. **Detection.** `lib/agent/fabrication.ts` compares flight numbers and times
+   in the reply against everything the tools returned, and records misses on
+   `chat_turns` with a badge on `/activity`. Log-only: the reply has already
+   streamed, and a false positive suppressing a correct answer is worse.
+   It catches lexically novel invention only — a clean result is not evidence
+   that an answer is correct.
+
+### Budgets
+
 Three limits are enforced in code, not in the prompt:
 
 - **12 upstream API calls per question.** A circuit breaker for a runaway tool
@@ -120,6 +147,34 @@ question needs and lets the ceilings do the enforcing.
 Anthropic API usage is a second meter alongside the Seats.aero quota — roughly
 a few cents per exchange at Opus 5 pricing. The system prompt carries a cache
 breakpoint, which covers the tool definitions too.
+
+## Destination discovery
+
+`explore_destinations` answers "where can I go cheaply?", which the search
+endpoint cannot: it requires a destination. One call covers a whole
+comma-separated candidate list, so a round trip over 20 cities is two calls —
+one per direction, orientation swapped.
+
+Candidates come from curated region sets in `seats-mcp/core`
+(`destinationSets.ts`), shared so the MCP server and this app cannot disagree
+about what `caribbean_mexico` means. They are bets pruned for award density, not
+gazetteers, and a destination absent from every set is invisible — which is why
+the model asks about region rather than guessing, and why every result states
+which set it ranked over.
+
+Two things the aggregation refuses to do:
+
+- **Attribute a row to anything but its own `Route`.** Records with an
+  unresolvable endpoint are counted and excluded, never assigned to a plausible
+  neighbour.
+- **Sum miles across programs silently.** 30k Alaska out plus 25k Aeroplan back
+  is not a bookable 55k, so the mixed floor and the cheapest single-program
+  total are separate columns. Live data shows this mattering: Nassau reads
+  20,500 mixed and 28,000 as one award.
+
+Origins are a list. "From DC" means `DCA,IAD,BWI` — DCA has a perimeter rule and
+little partner long-haul, and the cheapest Miami round trip turns out to be from
+BWI.
 
 ## Charts
 

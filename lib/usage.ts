@@ -79,6 +79,9 @@ export interface ChatTurnRecord extends TokenUsage {
   apiCalls: number;
   status: "ok" | "error" | "refusal";
   error?: string;
+  /** Human-readable summary of unsourced flight detail, when any was found. */
+  unsourced?: string;
+  unsourcedCount?: number;
 }
 
 export function recordChatTurn(record: ChatTurnRecord): number {
@@ -87,8 +90,8 @@ export function recordChatTurn(record: ChatTurnRecord): number {
       `INSERT INTO chat_turns (
          started_at, duration_ms, question, reply, tools, iterations,
          input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
-         cost_usd, api_calls, status, error
-       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
+         cost_usd, api_calls, status, error, unsourced_tokens, unsourced_count
+       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`
     )
     .run(
       record.startedAt,
@@ -104,7 +107,9 @@ export function recordChatTurn(record: ChatTurnRecord): number {
       costUsd(record),
       record.apiCalls,
       record.status,
-      record.error ?? null
+      record.error ?? null,
+      record.unsourced ?? null,
+      record.unsourcedCount ?? 0
     );
 
   return Number(result.lastInsertRowid);
@@ -223,6 +228,8 @@ export interface RecentChatTurn {
   api_calls: number;
   status: string;
   error: string | null;
+  unsourced_tokens: string | null;
+  unsourced_count: number;
 }
 
 export function recentChatTurns(limit = 20): RecentChatTurn[] {

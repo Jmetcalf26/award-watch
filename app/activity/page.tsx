@@ -165,6 +165,14 @@ export default function ActivityPage() {
                     <Badge tone={turn.status === "ok" ? "good" : "bad"}>
                       {turn.status}
                     </Badge>
+                    {turn.unsourced_count > 0 ? (
+                      <Badge
+                        tone="bad"
+                        title="Flight detail in the reply that appeared in no tool result. Heuristic: it catches invented tokens, not a real flight number attached to the wrong city."
+                      >
+                        {turn.unsourced_count} unsourced
+                      </Badge>
+                    ) : null}
                     <Badge tone="info">${turn.cost_usd.toFixed(4)}</Badge>
                     <Badge>
                       {turn.input_tokens.toLocaleString("en-US")} in
@@ -196,6 +204,11 @@ export default function ActivityPage() {
                   ) : null}
                   {turn.error ? (
                     <p className="mt-1 text-xs text-bad">{turn.error}</p>
+                  ) : null}
+                  {turn.unsourced_tokens ? (
+                    <p className="mt-1 text-xs text-bad">
+                      Unsourced: {turn.unsourced_tokens}
+                    </p>
                   ) : null}
                   {turn.reply ? (
                     <details className="group mt-2">

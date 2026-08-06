@@ -13,6 +13,7 @@
     "poll": "node --env-file=$HOME/.config/award-watch/env poller/run.ts",
     "migrate": "node --env-file=$HOME/.config/award-watch/env scripts/migrate.ts",
     "lint": "eslint",
+    "test": "node --test test/*.test.ts",
     "smoke": "node --env-file=$HOME/.config/award-watch/env scripts/smoke-search.ts",
     "smoke:watch": "node --env-file=$HOME/.config/award-watch/env scripts/smoke-watch.ts"
   },

@@ -165,4 +165,11 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX chat_turns_time ON chat_turns(started_at);
   `,
+
+  // 3: flight detail in a reply that appeared in no tool result. Heuristic and
+  // log-only — see lib/agent/fabrication.ts for what it cannot catch.
+  `
+  ALTER TABLE chat_turns ADD COLUMN unsourced_tokens TEXT;
+  ALTER TABLE chat_turns ADD COLUMN unsourced_count INTEGER NOT NULL DEFAULT 0;
+  `,
 ];

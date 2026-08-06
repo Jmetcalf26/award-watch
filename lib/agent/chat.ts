@@ -12,6 +12,7 @@ import type { BetaMessage } from "@anthropic-ai/sdk/resources/beta";
 import { env } from "../env.ts";
 import { logger, stopwatch } from "../log.ts";
 import { costUsd, recordChatTurn } from "../usage.ts";
+import { describeFabrication, detectUnsourced } from "./fabrication.ts";
 import { buildTools, CallBudget, type AgentContext, type WatchProposal } from "./tools.ts";
 
 const log = logger("chat");
@@ -123,10 +124,24 @@ export async function* runChat({
   let reply = "";
   let status: "ok" | "error" | "refusal" = "ok";
   let failure: string | undefined;
+  // Every tool result verbatim, so the detector can ask what the model was
+  // actually shown rather than what it says it was shown.
+  const haystack: string[] = [];
 
   const persist = (iterations: number) => {
     const durationMs = elapsed();
     const cost = costUsd(usage);
+
+    const unsourced = detectUnsourced(reply, haystack.join("\n"), toolsUsed);
+    if (unsourced.count > 0) {
+      // Never blocks: the reply has already streamed, and a false positive
+      // suppressing a correct answer would be worse than the disease.
+      log.warn("unsourced flight detail in reply", {
+        detail: describeFabrication(unsourced),
+        tools: toolsUsed.join(",") || "none",
+      });
+    }
+
     try {
       recordChatTurn({
         startedAt,
@@ -138,6 +153,8 @@ export async function* runChat({
         apiCalls: budget.used,
         status,
         error: failure,
+        unsourced: unsourced.count > 0 ? describeFabrication(unsourced) : undefined,
+        unsourcedCount: unsourced.count,
         ...usage,
       });
     } catch (error) {
@@ -164,6 +181,10 @@ export async function* runChat({
       pendingTools.push(name);
       toolsUsed.push(name);
       log.debug("tool call", { name });
+    },
+    onToolResult: (name, text) => {
+      haystack.push(text);
+      log.debug("tool result", { name, chars: text.length });
     },
   };
 
