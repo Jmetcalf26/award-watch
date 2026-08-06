@@ -86,6 +86,28 @@ is the only supported conversion into the major units `valueAwards()` expects.
 (American, for example), not that there are no seats. Rendered as `?` and exempt
 from `minSeats` filtering.
 
+## Chat assistant
+
+`/chat` puts Claude Opus 5 in front of the same award logic the rest of the app
+uses. Set `ANTHROPIC_API_KEY` in `~/.config/award-watch/env` to enable it; the
+page works (and says so) without one.
+
+It imports `seats-mcp/core` in-process rather than speaking MCP over stdio, so
+chat searches share the 15-minute cache and the quota accounting with `/search`
+and the poller.
+
+Two limits are enforced in code, not in the prompt:
+
+- **10 upstream API calls per conversation.** Reload the page to reset. A model
+  that can search in a loop is the biggest risk to the daily quota.
+- **The assistant cannot create a watch.** `propose_watch` raises a card the
+  user confirms; the server action then re-validates every field. Creating a
+  watch commits recurring quota, so it takes a click.
+
+Anthropic API usage is a second meter alongside the Seats.aero quota — roughly
+a few cents per exchange at Opus 5 pricing. The system prompt carries a cache
+breakpoint, which covers the tool definitions too.
+
 ## Charts
 
 The history chart uses **step interpolation**, not linear. An award price holds
